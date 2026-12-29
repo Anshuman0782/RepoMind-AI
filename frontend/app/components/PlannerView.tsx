@@ -56,10 +56,10 @@ export function PlannerView({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-4">
-      <div className="mx-auto max-w-3xl glass-panel shadow-2xl rounded-2xl p-6 sm:p-8 border border-line/40 backdrop-blur-md">
+      <div className="mx-auto max-w-3xl glass-panel rounded-2xl p-6 sm:p-8">
         <form className="space-y-4" onSubmit={onChangePlan}>
           <textarea
-            className="min-h-36 w-full resize-none rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-3 text-sm focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all duration-200 outline-none backdrop-blur-sm"
+            className="min-h-36 w-full resize-none rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-3 text-sm focus:ring-2 focus:ring-accent/20 transition-all duration-200 outline-none backdrop-blur-sm"
             placeholder={`Ask Planner to create, edit, or delete files;
 fix a bug;
 refactor code;
@@ -76,7 +76,7 @@ or explain a file/module...`}
               Planner saves the plan, prepares agent handoffs when possible, and waits for your approval.
             </p>
             <button
-              className="rounded-xl bg-accent text-white px-5 py-2.5 text-sm font-semibold shadow-lg shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+              className="rounded-xl bg-accent text-white px-5 py-2.5 text-sm font-semibold shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
               disabled={busy || !selectedProjectId}
             >
               {pendingAction === "plan-change" ? "Planning..." : "Start planner"}
@@ -84,18 +84,17 @@ or explain a file/module...`}
           </div>
         </form>
 
-        <div className="mt-5 rounded-xl border border-line/40 bg-brand-sidebar/40 p-4 text-xs sm:text-sm text-textSecondary flex items-center gap-2">
-          <span>🛡️</span>
+        <div className="mt-5 flex items-center gap-2 border-l-2 border-accent pl-3 text-xs text-textSecondary sm:text-sm">
           <span>Approval gate: Planner can prepare the right agent handoff, but local files change only after you approve.</span>
         </div>
 
         {hasPlannerChangeSet ? (
-          <div className="mt-5 rounded-xl border border-accent/20 bg-accent-dim p-4 sm:p-5">
+          <div className="mt-5 rounded-xl bg-accent-dim/60 p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <p className="text-sm font-bold text-textPrimary">Planner agent flow ready</p>
                 {plannerAutomationPrompt ? (
-                  <p className="mt-2 text-xs font-semibold text-textPrimary bg-brand-bg/80 px-2.5 py-1 rounded-md border border-line/30 mt-2 inline-block">
+                  <p className="mt-2 text-xs font-semibold text-textPrimary bg-brand-bg px-2.5 py-1 rounded-md mt-2 inline-block shadow-sm">
                     Request: {plannerAutomationPrompt}
                   </p>
                 ) : null}
@@ -104,20 +103,20 @@ or explain a file/module...`}
                     "Approve once to let Editor Agent apply this preview, then approve Review Agent separately."}
                 </p>
               </div>
-              <span className="rounded-full bg-accent-dim border border-accent/30 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent self-start">
+              <span className="rounded-full bg-accent-dim px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent self-start">
                 {activeEditChangeSet.status.replace("_", " ")}
               </span>
             </div>
 
             <div className="mt-4 flex flex-wrap gap-2">
               {activeEditChangeSet.files.map((file) => (
-                <span key={file} className="rounded-md border border-line/30 bg-brand-bg px-2.5 py-1 text-[11px] font-mono text-textSecondary hover:border-accent/40 transition">
+                <span key={file} className="rounded-md bg-brand-bg px-2.5 py-1 text-[11px] font-mono text-textSecondary hover:bg-brand-bg transition shadow-sm">
                   {file}
                 </span>
               ))}
             </div>
 
-            <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-line/30 bg-brand-bg p-4 font-mono text-[11px] leading-relaxed text-textPrimary">
+            <pre className="mt-4 max-h-80 overflow-auto rounded-xl bg-brand-bg p-4 font-mono text-[11px] leading-relaxed text-textPrimary">
               <code>{activeEditChangeSet.diff || "No diff available."}</code>
             </pre>
 
@@ -125,7 +124,7 @@ or explain a file/module...`}
               <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                 <button
                   type="button"
-                  className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   onClick={onApproveEdit}
                   disabled={busy}
                 >
@@ -133,7 +132,7 @@ or explain a file/module...`}
                 </button>
                 <button
                   type="button"
-                  className="rounded-xl border border-line bg-transparent px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="rounded-xl bg-surface2 px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                   onClick={onRejectEdit}
                   disabled={busy}
                 >
@@ -145,7 +144,7 @@ or explain a file/module...`}
             {activeEditChangeSet.status === "applied" ? (
               <div className="mt-4 space-y-4">
                 {commitPreview?.has_changes ? (
-                  <div className="rounded-xl border border-line/30 bg-brand-bg p-4 sm:p-5 backdrop-blur-sm shadow">
+                  <div className="rounded-xl bg-brand-bg p-4 sm:p-5 backdrop-blur-sm shadow shadow-black/25">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <p className="text-sm font-bold text-textPrimary">Commit Assistant draft</p>
@@ -154,7 +153,7 @@ or explain a file/module...`}
                         </p>
                       </div>
                       {createdCommit ? (
-                        <span className="rounded-full bg-emerald-dim border border-emerald-500/30 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">
+                        <span className="rounded-full bg-emerald-dim px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">
                           pushed {createdCommit.commit_hash.slice(0, 8)}
                         </span>
                       ) : null}
@@ -167,7 +166,7 @@ or explain a file/module...`}
                         </label>
                         <textarea
                           id="planner-commit-message"
-                          className="mt-2 min-h-24 w-full resize-none rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 font-mono text-xs leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all"
+                          className="mt-2 min-h-24 w-full resize-none rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 font-mono text-xs leading-relaxed outline-none focus:ring-2 focus:ring-accent/20 transition-all"
                           value={commitPreview.commit_message}
                           onChange={(event) => setCommitMessage(event.target.value)}
                           disabled={busy || Boolean(createdCommit)}
@@ -180,7 +179,7 @@ or explain a file/module...`}
                         </label>
                         <input
                           id="planner-pr-title"
-                          className="mt-2 w-full rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-xs outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all"
+                          className="mt-2 w-full rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-xs outline-none focus:ring-2 focus:ring-accent/20 transition-all"
                           value={commitPreview.pr_title}
                           onChange={(event) => setPrTitle(event.target.value)}
                           disabled={busy}
@@ -193,7 +192,7 @@ or explain a file/module...`}
                         </label>
                         <textarea
                           id="planner-pr-description"
-                          className="mt-2 min-h-36 w-full resize-none rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-xs leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all"
+                          className="mt-2 min-h-36 w-full resize-none rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-xs leading-relaxed outline-none focus:ring-2 focus:ring-accent/20 transition-all"
                           value={commitPreview.pr_description}
                           onChange={(event) => setPrDescription(event.target.value)}
                           disabled={busy}
@@ -204,7 +203,7 @@ or explain a file/module...`}
                     <div className="mt-4">
                       <button
                         type="button"
-                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-950/40 transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-white shadow-emerald-950/40 transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                         onClick={onCreateCommit}
                         disabled={busy || Boolean(createdCommit) || !commitPreview.commit_message.trim()}
                       >
@@ -217,7 +216,7 @@ or explain a file/module...`}
                 <div className="flex flex-col gap-2 sm:flex-row pt-2">
                   <button
                     type="button"
-                    className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onApproveReview}
                     disabled={busy}
                   >
@@ -225,7 +224,7 @@ or explain a file/module...`}
                   </button>
                   <button
                     type="button"
-                    className="rounded-xl border border-line bg-transparent px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="rounded-xl bg-surface2 px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                     onClick={onSkipReview}
                     disabled={busy}
                   >

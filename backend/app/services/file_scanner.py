@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+
+from app.core.config import settings
 
 
 IGNORED_DIRS = {
@@ -10,9 +13,52 @@ IGNORED_DIRS = {
     "build",
     ".next",
     "__pycache__",
+    ".sass-cache",
+    ".turbo",
+    "out",
+    "target",
+    "vendor",
+    "coverage",
+    ".nyc_output",
+    ".idea",
+    ".vscode",
+    ".gradle",
+    ".mvn",
+    "Pods",
+    "bower_components",
+    "jspm_packages",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    "site-packages",
+    ".cache",
+    ".parcel-cache",
+    ".svelte-kit",
+    ".nuxt",
+    ".output",
+    ".expo",
+    ".terraform",
+    ".serverless",
+    "__snapshots__",
+    "htmlcov",
 }
 
-IGNORED_FILES = {".env", ".env.local"}
+IGNORED_FILES = {
+    ".env",
+    ".env.local",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lockb",
+    "composer.lock",
+    "poetry.lock",
+    "gemfile.lock",
+    "cargo.lock",
+    ".eslintcache",
+    "tsconfig.tsbuildinfo",
+}
 
 TEXT_EXTENSIONS = {
     ".astro",
@@ -106,33 +152,66 @@ TEXT_FILE_NAMES = {
 }
 
 
+TEXT_FILE_NAMES_LOWER = {name.lower() for name in TEXT_FILE_NAMES}
+IGNORED_FILES_LOWER = {name.lower() for name in IGNORED_FILES}
+MULTI_DOT_EXTENSIONS = tuple(extension for extension in TEXT_EXTENSIONS if extension.count(".") > 1)
+# Generated or minified files: large, unreadable, and they drown out real code.
+IGNORED_SUFFIXES = (".min.js", ".min.css", ".map", ".bundle.js", ".chunk.js", ".pb.go", "_pb2.py")
+
+
 def is_text_file_path(path: Path) -> bool:
-    if path.name in TEXT_FILE_NAMES:
-        return True
     lowered_name = path.name.lower()
-    if lowered_name in {name.lower() for name in TEXT_FILE_NAMES}:
+    if lowered_name in TEXT_FILE_NAMES_LOWER:
         return True
+    if lowered_name.endswith(IGNORED_SUFFIXES):
+        return False
     if path.suffix.lower() in TEXT_EXTENSIONS:
         return True
-    return any(lowered_name.endswith(extension) for extension in TEXT_EXTENSIONS if extension.count(".") > 1)
+    return lowered_name.endswith(MULTI_DOT_EXTENSIONS)
 
 
-def iter_code_files(root: Path) -> list[Path]:
+def is_ignored_dir(name: str) -> bool:
+    return name in IGNORED_DIRS or name.lower() in IGNORED_DIRS
+
+
+def iter_code_files(root: Path, limit: int | None = None) -> list[Path]:
+    """Return indexable text files under root.
+
+    Uses os.walk and prunes ignored folders before descending, so .git,
+    node_modules and similar trees are never walked (rglob walked them in full,
+    which made big repos very slow to scan).
+    """
     files: list[Path] = []
-    for path in root.rglob("*"):
-        if any(part in IGNORED_DIRS for part in path.parts):
-            continue
-        if not path.is_file():
-            continue
-        if path.name in IGNORED_FILES:
-            continue
-        if is_text_file_path(path):
+    max_bytes = settings.max_file_bytes
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(name for name in dirnames if not is_ignored_dir(name))
+        for filename in sorted(filenames):
+            if filename.lower() in IGNORED_FILES_LOWER:
+                continue
+            path = Path(dirpath) / filename
+            if not is_text_file_path(path):
+                continue
+            try:
+                if not path.is_file() or path.stat().st_size > max_bytes:
+                    continue
+            except OSError:
+                continue
             files.append(path)
+            if limit is not None and len(files) >= limit:
+                return files
     return files
 
 
+MAX_CHUNK_CHARS = 6_000
+
+
 def chunk_file(path: Path, root: Path, max_lines: int = 80) -> list[dict]:
-    text = path.read_text(encoding="utf-8", errors="ignore")
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    if "\x00" in text[:4096]:
+        return []  # binary file with a text-like extension
     lines = text.splitlines()
     chunks = []
 
@@ -140,6 +219,10 @@ def chunk_file(path: Path, root: Path, max_lines: int = 80) -> list[dict]:
         chunk_lines = lines[index : index + max_lines]
         if not "".join(chunk_lines).strip():
             continue
+        # Very long lines (minified or generated code) are trimmed so one chunk
+        # cannot become huge.
+        if sum(len(line) for line in chunk_lines) > MAX_CHUNK_CHARS:
+            chunk_lines = [line[:400] for line in chunk_lines]
         chunks.append(
             {
                 "file_path": str(path.relative_to(root)).replace("\\", "/"),

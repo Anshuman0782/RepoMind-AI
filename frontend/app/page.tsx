@@ -41,7 +41,15 @@ import {
   linkGitHubUser,
   GitHubRepo,
   listGitHubRepos,
+  SyncConflictError,
+  UploadProgress,
+  checkProjectUpdates,
+  createLocalProject,
+  startLocalReupload,
+  syncProject,
+  uploadLocalFiles,
 } from "@/lib/api";
+import type { CollectedUpload } from "@/lib/upload";
 import { Sun, Moon, ChevronUp, ChevronDown, PanelLeftClose, PanelLeft, Loader2, Settings } from "lucide-react";
 
 import { ChatView } from "./components/ChatView";
@@ -52,7 +60,9 @@ import { FilesView } from "./components/FilesView";
 import { NavigatorView } from "./components/NavigatorView";
 import { PlannerView } from "./components/PlannerView";
 import { ProjectSidebar } from "./components/ProjectSidebar";
+import { ProjectStatusBar } from "./components/ProjectStatusBar";
 import { ReviewView } from "./components/ReviewView";
+import { SecurityView } from "./components/SecurityView";
 import { WorkspaceTabs } from "./components/WorkspaceTabs";
 import AuthView from "./components/AuthView";
 import SettingsModal from "./components/SettingsModal";
@@ -122,6 +132,9 @@ export default function Home() {
   const [loadingFilePath, setLoadingFilePath] = useState("");
   const [loadingEditFilePath, setLoadingEditFilePath] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
+  const [updatesByProject, setUpdatesByProject] = useState<Record<string, boolean>>({});
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
@@ -133,6 +146,8 @@ export default function Home() {
   const [loadingGithubRepos, setLoadingGithubRepos] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const projectsRef = useRef<Project[]>([]);
+  projectsRef.current = projects;
 
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const isActualWriteEnabled = selectedProject?.access_mode === "write_enabled" || !!currentUser?.has_github;
@@ -145,7 +160,7 @@ export default function Home() {
   const selectedFileContent = selectedFileKey ? fileContentsByKey[selectedFileKey] : undefined;
   const busy = pendingAction !== "";
   const isLoadingChats = loadingChatsProjectId === selectedProjectId;
-  const isLoadingMessages = loadingMessagesChatId === selectedChatId;
+  const isLoadingMessages = Boolean(selectedChatId) && loadingMessagesChatId === selectedChatId;
   const filteredProjects = projects.filter((project) => {
     const term = projectSearch.trim().toLowerCase();
     if (!term) {
@@ -333,23 +348,36 @@ export default function Home() {
       });
   }, [filesByProject, selectedProjectId]);
 
+  // Poll while any project is importing/indexing so progress and status stay live.
+  const runningProjectIds = projects
+    .filter((project) => project.status === "importing" || project.status === "indexing")
+    .map((project) => project.id)
+    .join(",");
+
   useEffect(() => {
-    if (!selectedProjectId || !selectedProject) {
-      return;
-    }
-    if (selectedProject.status !== "importing" && selectedProject.status !== "indexing") {
+    if (!runningProjectIds) {
       return;
     }
 
     const timer = window.setInterval(() => {
       listProjects()
         .then((items) => {
-          const updatedProject = items.find((project) => project.id === selectedProjectId);
+          const previous = projectsRef.current;
+          const finished = items
+            .filter((item) => {
+              const before = previous.find((project) => project.id === item.id);
+              return before && before.status !== item.status;
+            })
+            .map((item) => item.id);
           setProjects(items);
-          if (updatedProject && updatedProject.status !== selectedProject.status) {
-            setFilesByProject((current) => {
+          if (finished.length > 0) {
+            // The project's own status message ("Updated 7 changed files") replaces
+            // any "updating…" notice once the work is done.
+            setNotice("");
+            forgetProjectFiles(finished);
+            setUpdatesByProject((current) => {
               const next = { ...current };
-              delete next[selectedProjectId];
+              for (const id of finished) delete next[id];
               return next;
             });
           }
@@ -360,7 +388,152 @@ export default function Home() {
     }, 2500);
 
     return () => window.clearInterval(timer);
-  }, [selectedProject?.status, selectedProjectId]);
+  }, [runningProjectIds]);
+
+  // Quietly ask GitHub whether the selected project has new commits (on select,
+  // then every 5 minutes). Failures are ignored: this is only a hint.
+  const selectedProjectSyncable =
+    selectedProject && selectedProject.source !== "local" && selectedProject.status === "indexed"
+      ? selectedProject.id
+      : "";
+
+  useEffect(() => {
+    if (!selectedProjectSyncable) {
+      return;
+    }
+    let cancelled = false;
+    const check = () =>
+      checkProjectUpdates(selectedProjectSyncable)
+        .then((result) => {
+          if (!cancelled) {
+            setUpdatesByProject((current) => ({ ...current, [selectedProjectSyncable]: result.has_updates }));
+          }
+        })
+        .catch(() => undefined);
+    check();
+    const timer = window.setInterval(check, 5 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [selectedProjectSyncable]);
+
+  function forgetProjectFiles(projectIds: string[]) {
+    setFilesByProject((current) => {
+      const next = { ...current };
+      for (const id of projectIds) delete next[id];
+      return next;
+    });
+    setFileContentsByKey((current) => {
+      const next: Record<string, FileContent> = {};
+      for (const [key, value] of Object.entries(current)) {
+        if (!projectIds.some((id) => key.startsWith(`${id}:`))) {
+          next[key] = value;
+        }
+      }
+      return next;
+    });
+  }
+
+  function replaceProject(updated: Project) {
+    setProjects((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+  }
+
+  async function handleImportLocal(projectName: string, upload: CollectedUpload): Promise<boolean> {
+    if (upload.items.length === 0) {
+      setError("No usable code files were selected.");
+      return false;
+    }
+    setPendingAction("import-local");
+    setError("");
+    setNotice("");
+    let createdId = "";
+    try {
+      const project = await createLocalProject(projectName);
+      createdId = project.id;
+      setProjects((current) => [project, ...current]);
+      setSelectedProjectId(project.id);
+      setSelectedChatId("");
+      setSelectedFilePath("");
+      setChatsByProject((current) => ({ ...current, [project.id]: [] }));
+      setUploadProgress({ uploadedFiles: 0, totalFiles: upload.items.length, skipped: 0 });
+      const finished = await uploadLocalFiles(project.id, upload.items, setUploadProgress);
+      replaceProject(finished);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+      if (createdId) {
+        // Show the failure on the half-created project instead of leaving it "importing".
+        listProjects().then(setProjects).catch(() => undefined);
+      }
+      return false;
+    } finally {
+      setUploadProgress(null);
+      setPendingAction("");
+    }
+  }
+
+  async function handleReuploadProject(projectId: string, upload: CollectedUpload) {
+    const project = projects.find((item) => item.id === projectId);
+    if (upload.items.length === 0) {
+      setError("No usable code files were selected.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Replace the files of "${project?.name ?? "this project"}" with the ${upload.items.length.toLocaleString()} selected files? ` +
+        "Only the files that changed are re-indexed.",
+    );
+    if (!confirmed) {
+      return;
+    }
+    setPendingAction("reupload");
+    setError("");
+    setNotice("");
+    setSelectedProjectId(projectId);
+    try {
+      replaceProject(await startLocalReupload(projectId));
+      setUploadProgress({ uploadedFiles: 0, totalFiles: upload.items.length, skipped: 0 });
+      replaceProject(await uploadLocalFiles(projectId, upload.items, setUploadProgress));
+      forgetProjectFiles([projectId]);
+      setSelectedFilePath("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+      listProjects().then(setProjects).catch(() => undefined);
+    } finally {
+      setUploadProgress(null);
+      setPendingAction("");
+    }
+  }
+
+  async function handleSyncProject(projectId: string) {
+    setPendingAction("sync");
+    setError("");
+    setNotice("");
+    setSelectedProjectId(projectId);
+    try {
+      let result;
+      try {
+        result = await syncProject(projectId);
+      } catch (err) {
+        if (!(err instanceof SyncConflictError)) throw err;
+        const discard = window.confirm(`${err.message}\n\nDiscard the local changes and sync anyway?`);
+        if (!discard) return;
+        result = await syncProject(projectId, true);
+      }
+      replaceProject(result.project);
+      setUpdatesByProject((current) => ({ ...current, [projectId]: false }));
+      setNotice(result.message);
+      if (result.status === "updated") {
+        forgetProjectFiles([projectId]);
+        setSelectedFilePath("");
+        setGitDiff("");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sync failed");
+    } finally {
+      setPendingAction("");
+    }
+  }
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -533,7 +706,7 @@ export default function Home() {
   async function handleReindexProject(projectId: string) {
     const project = projects.find((item) => item.id === projectId);
     const confirmed = window.confirm(
-      `Re-index ${project?.name ?? "this project"} using the current embedding provider?`,
+      `Re-index ${project?.name ?? "this project"} from scratch? This rebuilds the whole search index and can take a few minutes for big projects.`,
     );
     if (!confirmed) {
       return;
@@ -546,23 +719,8 @@ export default function Home() {
         current.map((item) => (item.id === projectId ? { ...item, status: "indexing" } : item)),
       );
       const updatedProject = await reindexProject(projectId);
-      setProjects((current) =>
-        current.map((item) => (item.id === projectId ? updatedProject : item)),
-      );
-      setFilesByProject((current) => {
-        const next = { ...current };
-        delete next[projectId];
-        return next;
-      });
-      setFileContentsByKey((current) => {
-        const next: Record<string, FileContent> = {};
-        for (const [key, value] of Object.entries(current)) {
-          if (!key.startsWith(`${projectId}:`)) {
-            next[key] = value;
-          }
-        }
-        return next;
-      });
+      replaceProject(updatedProject);
+      forgetProjectFiles([projectId]);
       if (selectedProjectId === projectId) {
         setSelectedFilePath("");
         setSearchResults([]);
@@ -1328,12 +1486,12 @@ export default function Home() {
       <div className={`min-h-screen bg-brand-bg text-ink flex flex-col items-center justify-center ${theme === "light" ? "light-theme" : ""}`} style={{ background: 'var(--color-brand-bg)' }}>
         <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 pointer-events-none animate-pulse" />
         <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 pointer-events-none animate-pulse" style={{ animationDelay: '2s' }} />
-        <div className="glass-panel p-8 rounded-2xl border border-line flex flex-col items-center gap-4 relative z-10" style={{ background: 'var(--color-glass-panel-bg)', borderColor: 'var(--color-glass-panel-border)' }}>
+        <div className="glass-panel p-8 rounded-2xl shadow-2xl flex flex-col items-center gap-4 relative z-10" style={{ background: 'var(--color-glass-panel-bg)', borderColor: 'var(--color-glass-panel-border)' }}>
           <div className="w-12 h-12 rounded-xl flex items-center justify-center animate-bounce" style={{ background: 'linear-gradient(135deg, var(--color-accent), #a78bfa)' }}>
             <Loader2 className="w-6 h-6 text-white animate-spin" />
           </div>
-          <h2 className="text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>Verifying Session...</h2>
-          <p className="text-xs text-zinc-400">Securing your codebase exploration environment</p>
+          <h2 className="text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)', fontFamily: 'inherit' }}>Verifying Session...</h2>
+          <p className="text-xs text-textSecondary">Securing your codebase exploration environment</p>
         </div>
       </div>
     );
@@ -1344,8 +1502,8 @@ export default function Home() {
   }
 
   return (
-    <main className={`min-h-screen bg-brand-bg text-ink lg:h-screen lg:overflow-hidden ${theme === "light" ? "light-theme" : ""}`}>
-      <div className={`mx-auto grid min-h-screen max-w-7xl grid-cols-1 gap-0 lg:h-screen transition-all duration-300 ${sidebarCollapsed ? "lg:grid-cols-[0px_1fr]" : "lg:grid-cols-[360px_1fr]"}`}>
+    <main className={`h-screen overflow-hidden bg-brand-bg text-ink ${theme === "light" ? "light-theme" : ""}`}>
+      <div className={`grid h-screen w-full grid-cols-1 gap-0 transition-[grid-template-columns] duration-300 ${sidebarCollapsed ? "lg:grid-cols-[0px_1fr]" : "lg:grid-cols-[300px_1fr]"}`}>
         <ProjectSidebar
           collapsed={sidebarCollapsed}
           filteredProjects={filteredProjects}
@@ -1368,6 +1526,10 @@ export default function Home() {
           onCreateChat={handleCreateChat}
           onDeleteProject={handleDeleteProject}
           onReindexProject={handleReindexProject}
+          onSyncProject={handleSyncProject}
+          onImportLocal={handleImportLocal}
+          onReuploadProject={handleReuploadProject}
+          updatesByProject={updatesByProject}
           onDeleteChat={handleDeleteChat}
           onRenameChat={handleRenameChat}
           onSelectProject={(project) => {
@@ -1380,6 +1542,7 @@ export default function Home() {
             setCommitPreview(null);
             setCreatedCommit(null);
             setError("");
+            setNotice("");
           }}
           onSelectChat={(chatId) => {
             setSelectedChatId(chatId);
@@ -1394,124 +1557,161 @@ export default function Home() {
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <section className="flex min-h-[520px] flex-col p-4 sm:p-6 lg:min-h-0 min-w-0">
+        <section className="flex h-screen min-h-0 min-w-0 flex-col">
           {/* Header Bar */}
-          <div className="border-b border-line/20 pb-3 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 min-w-0">
-              {/* Mobile Hamburger Trigger */}
+          <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              {/* Mobile sidebar trigger */}
               <button
                 type="button"
-                className="lg:hidden rounded-lg p-2.5 bg-panel border border-line/35 hover:bg-line/45 text-ink transition"
+                className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-lg text-textSecondary transition hover:bg-surface2 hover:text-ink"
                 onClick={() => setMobileSidebarOpen(true)}
+                title="Open sidebar"
               >
-                ☰
+                <PanelLeft size={18} />
               </button>
 
-              {/* Desktop Sidebar Toggle Button */}
+              {/* Desktop sidebar toggle */}
               <button
                 type="button"
-                className="hidden lg:flex rounded-lg p-2 bg-panel border border-line/25 hover:bg-line/45 text-zinc-400 hover:text-ink transition-all duration-200"
+                className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-textSecondary transition hover:bg-surface2 hover:text-ink"
                 onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                title={sidebarCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+                title={sidebarCollapsed ? "Show sidebar" : "Hide sidebar"}
               >
-                {sidebarCollapsed ? <PanelLeft size={16} /> : <PanelLeftClose size={16} />}
+                {sidebarCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
               </button>
 
-              <h2 className="break-words text-lg font-bold sm:text-xl bg-gradient-to-r from-ink to-textSecondary bg-clip-text text-transparent truncate flex items-center gap-2">
-                <span>{selectedChat?.title ?? "Codebase Chat"}</span>
-              </h2>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              {currentUser && (
-                <div className="flex items-center gap-2.5 border-r border-line/20 pr-2.5">
-                  <div className="flex flex-col items-end hidden sm:flex">
-                    <span className="text-xs font-bold text-zinc-300">{currentUser.username}</span>
-                    {currentUser.has_github && (
-                      <span className="text-[9px] text-purple-400 flex items-center gap-1 font-semibold">
-                        <GithubIcon style={{ width: 10, height: 10 }} /> Linked
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {selectedProject && (
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
-                      isActualWriteEnabled
-                        ? "bg-emerald-dim text-emerald-400 border-emerald-800/20"
-                        : "bg-amber-dim text-amber-505 border-amber-800/20"
-                    }`}
-                  >
-                    {isActualWriteEnabled ? "Editable" : "Read-only"}
-                  </span>
-                  {!isActualWriteEnabled && !currentUser?.has_github && (
-                    <button
-                      type="button"
-                      onClick={handleConnectGitHub}
-                      disabled={busy}
-                      className="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-500 transition disabled:opacity-50"
-                    >
-                      Connect GitHub
-                    </button>
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-1.5 text-sm">
+                  {selectedProject ? (
+                    <>
+                      <span className="truncate font-semibold text-ink">{selectedProject.name}</span>
+                      {selectedChat?.title ? (
+                        <>
+                          <span className="text-textMuted">/</span>
+                          <span className="truncate text-textSecondary">{selectedChat.title}</span>
+                        </>
+                      ) : null}
+                    </>
+                  ) : (
+                    <span className="font-semibold text-ink">No project selected</span>
                   )}
                 </div>
+                <p className="hidden truncate text-xs text-textMuted sm:block">
+                  {selectedProject
+                    ? selectedProject.source === "local"
+                      ? "Uploaded from this computer"
+                      : selectedProject.repo_url
+                    : "Import a repository or a folder from the sidebar to get started."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {selectedProject && (
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                    isActualWriteEnabled
+                      ? "bg-emerald-dim text-emerald-400"
+                      : "bg-amber-dim text-amber-400"
+                  }`}
+                  title={isActualWriteEnabled ? "You can apply edits to this repository" : "Edits are disabled for this repository"}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${isActualWriteEnabled ? "bg-emerald-400" : "bg-amber-400"}`} />
+                  {isActualWriteEnabled ? "Editable" : "Read-only"}
+                </span>
+              )}
+              {selectedProject && !isActualWriteEnabled && !currentUser?.has_github && (
+                <button
+                  type="button"
+                  onClick={handleConnectGitHub}
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-accent-light disabled:opacity-50"
+                >
+                  <GithubIcon style={{ width: 13, height: 13 }} />
+                  <span className="hidden sm:inline">Connect GitHub</span>
+                </button>
               )}
 
-              {/* Collapsible Header Trigger */}
-              <button
-                type="button"
-                className="rounded-lg p-2 bg-panel border border-line/25 hover:bg-line/45 text-zinc-400 hover:text-ink transition-all duration-200"
-                onClick={() => setHeaderCollapsed(!headerCollapsed)}
-                title={headerCollapsed ? "Show Header & Tabs" : "Focus Mode (Hide Header & Tabs)"}
-              >
-                {headerCollapsed ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-              </button>
+              <div className="mx-1 hidden h-6 w-px bg-line sm:block" />
 
-              {/* Theme Changer */}
+              {/* Theme */}
               <button
                 type="button"
-                className="rounded-lg p-2 bg-panel border border-line/25 hover:bg-line/45 text-zinc-400 hover:text-ink transition-all duration-200"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-textSecondary transition hover:bg-surface2 hover:text-ink"
                 onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
               >
-                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
               </button>
 
-              {/* Settings Toggle */}
+              {/* Focus mode */}
               <button
                 type="button"
-                className="rounded-lg p-2 bg-panel border border-line/25 hover:bg-line/45 text-zinc-400 hover:text-ink transition-all duration-200"
-                onClick={() => setSettingsOpen(true)}
-                title="Open Workspace Settings"
+                className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg text-textSecondary transition hover:bg-surface2 hover:text-ink"
+                onClick={() => setHeaderCollapsed(!headerCollapsed)}
+                title={headerCollapsed ? "Show tabs" : "Hide tabs (focus mode)"}
               >
-                <Settings size={15} />
+                {headerCollapsed ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
               </button>
+
+              {/* Account / settings */}
+              {currentUser && (
+                <button
+                  type="button"
+                  className="ml-1 inline-flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 transition hover:bg-surface2"
+                  onClick={() => setSettingsOpen(true)}
+                  title="Account & settings"
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-semibold uppercase text-white">
+                    {currentUser.username?.charAt(0) ?? "?"}
+                  </span>
+                  <span className="hidden flex-col items-start leading-tight md:flex">
+                    <span className="text-xs font-semibold text-ink">{currentUser.username}</span>
+                    <span className="flex items-center gap-1 text-[11px] text-textMuted">
+                      {currentUser.has_github ? (
+                        <>
+                          <GithubIcon style={{ width: 10, height: 10 }} /> GitHub linked
+                        </>
+                      ) : (
+                        "Settings"
+                      )}
+                    </span>
+                  </span>
+                  <Settings size={15} className="text-textMuted" />
+                </button>
+              )}
             </div>
-          </div>
+          </header>
 
-          {/* Collapsible Subtitle and Tabs area */}
-          <div className={`transition-all duration-300 ease-in-out overflow-hidden ${headerCollapsed ? "max-h-0 opacity-0 mt-0" : "max-h-40 opacity-100 mt-2"}`}>
-            {selectedProject ? (
-              <p className="text-xs text-zinc-500 truncate">
-                Selected workspace: <span className="text-zinc-300 font-semibold">{selectedProject.name}</span> <span className="text-zinc-600">({selectedProject.repo_url})</span>
-              </p>
-            ) : (
-              <p className="text-xs text-zinc-500">
-                Import or select a project, then ask a question about the code.
-              </p>
-            )}
-
+          {/* Workspace tabs (hidden in focus mode) */}
+          <div
+            className={`shrink-0 overflow-hidden border-b border-line transition-all duration-200 ${
+              headerCollapsed ? "max-h-0 border-b-0 opacity-0" : "max-h-16 opacity-100"
+            }`}
+          >
             <WorkspaceTabs workspaceMode={workspaceMode} selectedProjectId={selectedProjectId} setWorkspaceMode={setWorkspaceMode} />
           </div>
 
+          <div className={`flex min-h-0 flex-1 flex-col px-3 pb-4 sm:px-6 ${workspaceMode === "chat" ? "" : "overflow-y-auto"}`}>
           {error ? (
-            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-dim px-3 py-2.5 text-sm text-rose-400">
+              <span className="font-semibold">Error:</span>
+              <span className="min-w-0 break-words">{error}</span>
             </div>
           ) : null}
+
+          <ProjectStatusBar
+            project={selectedProject}
+            hasUpdates={Boolean(selectedProject && updatesByProject[selectedProject.id])}
+            uploadProgress={uploadProgress}
+            notice={notice}
+            busy={busy}
+            pendingAction={pendingAction}
+            onSync={handleSyncProject}
+            onReindex={handleReindexProject}
+            onDismissNotice={() => setNotice("")}
+          />
 
           {workspaceMode === "chat" ? (
             <ChatView
@@ -1662,6 +1862,8 @@ export default function Home() {
               setReviewPrompt={setReviewPrompt}
               onCodeReview={handleCodeReview}
             />
+          ) : workspaceMode === "security" ? (
+            <SecurityView selectedProjectId={selectedProjectId} projectStatus={selectedProject?.status} />
           ) : (
             <CommitView
               selectedProjectId={selectedProjectId}
@@ -1679,6 +1881,7 @@ export default function Home() {
               onCreateCommit={handleCreateCommit}
             />
           )}
+          </div>
         </section>
       </div>
 

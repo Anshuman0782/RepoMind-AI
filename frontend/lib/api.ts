@@ -135,7 +135,39 @@ export type Project = {
     pull?: boolean;
     push?: boolean;
   };
+  source?: "github" | "local";
+  status_message?: string | null;
+  index_progress?: { phase: string; done: number; total: number } | null;
+  file_count?: number;
+  chunk_count?: number;
+  embedding?: string | null;
+  last_commit?: string | null;
+  last_synced_at?: string | null;
 };
+
+export type ProjectUpdates = {
+  supported: boolean;
+  has_updates: boolean;
+  branch?: string | null;
+  local_commit?: string | null;
+  remote_commit?: string | null;
+  last_synced_at?: string | null;
+};
+
+export type SyncResult = {
+  status: "up_to_date" | "updated";
+  message: string;
+  changed_files: number;
+  commit?: string | null;
+  project: Project;
+};
+
+/** Thrown when syncing would discard local edits; the user can retry with force. */
+export class SyncConflictError extends Error {}
+
+export type UploadItem = { file: File; path: string };
+
+export type UploadProgress = { uploadedFiles: number; totalFiles: number; skipped: number };
 
 export type ChatSession = {
   id: string;
@@ -268,6 +300,102 @@ export async function reindexProject(projectId: string): Promise<Project> {
     throw new Error(await readApiError(response));
   }
 
+  return response.json();
+}
+
+export async function checkProjectUpdates(projectId: string): Promise<ProjectUpdates> {
+  const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/updates`);
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  return response.json();
+}
+
+export async function syncProject(projectId: string, force = false): Promise<SyncResult> {
+  const response = await authFetch(
+    `${API_BASE_URL}/api/projects/${projectId}/sync${force ? "?force=true" : ""}`,
+    { method: "POST" },
+  );
+  if (response.status === 409) {
+    throw new SyncConflictError(await readApiError(response));
+  }
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  return response.json();
+}
+
+export async function createLocalProject(name: string): Promise<Project> {
+  const response = await authFetch(`${API_BASE_URL}/api/projects/local`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  return response.json();
+}
+
+export async function startLocalReupload(projectId: string): Promise<Project> {
+  const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/upload/start`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
+  return response.json();
+}
+
+const UPLOAD_BATCH_FILES = 150;
+const UPLOAD_BATCH_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Sends files in small batches so big folders never hit server limits, then
+ * tells the server to index them. Reports progress after every batch.
+ */
+export async function uploadLocalFiles(
+  projectId: string,
+  items: UploadItem[],
+  onProgress?: (progress: UploadProgress) => void,
+): Promise<Project> {
+  let uploadedFiles = 0;
+  let skipped = 0;
+  let index = 0;
+  while (index < items.length) {
+    const form = new FormData();
+    let batchBytes = 0;
+    let batchCount = 0;
+    while (
+      index < items.length &&
+      batchCount < UPLOAD_BATCH_FILES &&
+      (batchCount === 0 || batchBytes + items[index].file.size <= UPLOAD_BATCH_BYTES)
+    ) {
+      form.append("files", items[index].file, items[index].file.name);
+      form.append("paths", items[index].path);
+      batchBytes += items[index].file.size;
+      batchCount += 1;
+      index += 1;
+    }
+    const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/upload/files`, {
+      method: "POST",
+      body: form,
+    });
+    if (!response.ok) {
+      throw new Error(await readApiError(response));
+    }
+    const result = (await response.json()) as { saved: number; skipped: number };
+    uploadedFiles += batchCount;
+    skipped += result.skipped;
+    onProgress?.({ uploadedFiles, totalFiles: items.length, skipped });
+  }
+
+  const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/upload/finish`, {
+    method: "POST",
+  });
+  if (!response.ok) {
+    throw new Error(await readApiError(response));
+  }
   return response.json();
 }
 
@@ -634,4 +762,139 @@ async function readApiError(response: Response): Promise<string> {
   } catch {
     return text || `Request failed with status ${response.status}`;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Security analysis
+// ---------------------------------------------------------------------------
+
+export type SecuritySeverity = "critical" | "high" | "medium" | "low" | "info";
+export type SecurityCategory = "code" | "secret" | "dependency" | "supply_chain" | "config" | "sensitive_file";
+
+export type SecurityAdvisory = {
+  id: string;
+  cves: string[];
+  severity: SecuritySeverity;
+  cvss: number | null;
+  summary: string;
+  fixed_in: string | null;
+  url: string;
+};
+
+export type SecurityAIExplanation = {
+  verdict: "true_positive" | "likely_false_positive" | "needs_context";
+  verdict_reason: string;
+  explanation: string;
+  attack_scenario: string;
+  impact: string;
+  fix_steps: string[];
+  fixed_code: string;
+  severity_assessment: "agree" | "higher" | "lower";
+  severity_reason: string;
+  generated_at?: string;
+};
+
+export type SecurityFinding = {
+  fingerprint: string;
+  category: SecurityCategory;
+  severity: SecuritySeverity;
+  title: string;
+  message: string;
+  tool: string;
+  rule_id: string;
+  related_rules: string[];
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  occurrences?: number[];
+  snippet: { start_line: number; text: string } | null;
+  cwe: string[];
+  owasp: string[];
+  references: string[];
+  confidence: string;
+  needs_review: boolean;
+  non_production: boolean;
+  is_new?: boolean;
+  autofix: string | null;
+  package?: {
+    ecosystem: string;
+    name: string;
+    version: string | null;
+    direct: boolean;
+    upgrade_to?: string | null;
+    advisories?: SecurityAdvisory[];
+  };
+  guidance: { impact: string; fix: string[]; reference?: string; cwe?: string };
+  ai?: SecurityAIExplanation;
+  dismissed: boolean;
+  dismiss_reason: string | null;
+};
+
+export type SecurityToolRun = {
+  label: string;
+  status: "ok" | "unavailable" | "failed";
+  findings: number;
+  seconds?: number;
+  detail?: string;
+  stats?: Record<string, unknown>;
+};
+
+export type SecurityReport = {
+  status: "none" | "queued" | "running" | "completed" | "failed";
+  id?: string;
+  trigger?: string;
+  phase?: string;
+  progress?: { done: number; total: number };
+  error?: string | null;
+  commit?: string | null;
+  file_count?: number;
+  created_at?: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  tools?: Record<string, SecurityToolRun>;
+  ai_status?: { explained: number; error: string | null } | null;
+  summary?: {
+    total: number;
+    counts: Record<SecuritySeverity, number>;
+    by_category: Partial<Record<SecurityCategory, number>>;
+    dismissed: number;
+    new: number;
+    grade: "A" | "B" | "C" | "D" | "E" | "F";
+  };
+  findings?: SecurityFinding[];
+  tools_installed: { semgrep: boolean; detect_secrets: boolean; git: boolean };
+};
+
+export async function getSecurityReport(projectId: string): Promise<SecurityReport> {
+  const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/security`);
+  if (!response.ok) throw new Error(await readApiError(response));
+  return response.json();
+}
+
+export async function startSecurityScan(projectId: string): Promise<SecurityReport> {
+  const response = await authFetch(`${API_BASE_URL}/api/projects/${projectId}/security/scan`, { method: "POST" });
+  if (!response.ok) throw new Error(await readApiError(response));
+  return response.json();
+}
+
+export async function explainSecurityFinding(projectId: string, fingerprint: string): Promise<SecurityAIExplanation> {
+  const response = await authFetch(
+    `${API_BASE_URL}/api/projects/${projectId}/security/findings/${fingerprint}/explain`,
+    { method: "POST" },
+  );
+  if (!response.ok) throw new Error(await readApiError(response));
+  return response.json();
+}
+
+export async function dismissSecurityFinding(
+  projectId: string,
+  fingerprint: string,
+  dismissed: boolean,
+  reason = "",
+): Promise<void> {
+  const response = await authFetch(
+    `${API_BASE_URL}/api/projects/${projectId}/security/findings/${fingerprint}/dismiss`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dismissed, reason }) },
+  );
+  if (!response.ok) throw new Error(await readApiError(response));
 }

@@ -48,10 +48,10 @@ export function FilesView({
   return (
     <div className="grid min-h-0 flex-1 gap-4 py-4 lg:grid-cols-[280px_1fr]">
       {/* File Browser Panel */}
-      <div className="flex min-h-0 flex-col rounded-xl border border-line/20 bg-brand-sidebar/40 backdrop-blur-md">
+      <div className="flex min-h-0 flex-col rounded-xl bg-brand-sidebar backdrop-blur-md shadow-md">
         <div className="border-b border-line/10 p-3">
           <input
-            className="w-full rounded-lg border border-line/30 bg-brand-bg px-3 py-2 text-xs text-ink placeholder-textMuted outline-none focus:border-accent transition"
+            className="w-full rounded-lg bg-panel shadow-inner px-3 py-2 text-xs text-ink placeholder-textMuted outline-none transition"
             placeholder="🔍 Filter files by name..."
             value={fileFilter}
             onChange={(event) => setFileFilter(event.target.value)}
@@ -70,8 +70,8 @@ export function FilesView({
                 type="button"
                 className={`w-full rounded-lg px-2.5 py-2 text-left transition-all duration-150 flex flex-col gap-0.5 ${
                   isSelected
-                    ? "bg-accent-dim border border-accent/30 text-accent font-semibold"
-                    : "bg-transparent text-textSecondary border border-transparent hover:bg-line/20 hover:text-ink"
+                    ? "bg-accent-dim text-accent font-semibold"
+                    : "bg-transparent text-textSecondary hover:bg-line/20 hover:text-ink"
                 }`}
                 onClick={() => onOpenFile(file.path)}
               >
@@ -94,10 +94,10 @@ export function FilesView({
       {/* Editor & Search Panel */}
       <div className="flex min-h-0 flex-col gap-4">
         {/* Actions Bar */}
-        <div className="rounded-xl border border-line/20 bg-panel/30 p-3 space-y-3">
+        <div className="rounded-xl bg-panel p-3 space-y-3 shadow-sm">
           <form className="flex flex-col gap-2 sm:flex-row" onSubmit={onSearchCode}>
             <input
-              className="min-w-0 flex-1 rounded-lg border border-line/30 bg-brand-bg px-3.5 py-2 text-xs text-ink placeholder-textMuted outline-none focus:border-accent transition"
+              className="min-w-0 flex-1 rounded-lg bg-panel shadow-inner px-3.5 py-2 text-xs text-ink placeholder-textMuted outline-none transition"
               placeholder="🔍 Search text within the codebase..."
               value={codeSearch}
               onChange={(event) => setCodeSearch(event.target.value)}
@@ -112,7 +112,7 @@ export function FilesView({
               </button>
               <button
                 type="button"
-                className="flex-1 sm:flex-none rounded-lg border border-line/30 bg-brand-bg px-4 py-2 text-xs font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition disabled:opacity-50"
+                className="flex-1 sm:flex-none rounded-lg bg-surface2 px-4 py-2 text-xs font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition disabled:opacity-50"
                 onClick={onReadGitDiff}
                 disabled={busy || !selectedProjectId}
               >
@@ -123,7 +123,7 @@ export function FilesView({
 
           {/* Search results */}
           {searchResults.length > 0 && (
-            <div className="max-h-44 overflow-y-auto rounded-lg border border-line/20 bg-brand-bg divide-y divide-line/15 shadow">
+            <div className="max-h-44 overflow-y-auto rounded-lg bg-brand-bg/90 divide-y divide-line/10 shadow shadow-black/20">
               {searchResults.map((result, idx) => (
                 <button
                   key={`${result.file_path}:${result.line_number}:${result.line}:${idx}`}
@@ -144,25 +144,25 @@ export function FilesView({
 
           {/* Git Diff Output */}
           {gitDiff && (
-            <pre className="max-h-44 overflow-auto rounded-lg bg-brand-bg border border-line/20 p-3 text-[11px] leading-relaxed text-textPrimary font-mono">
+            <pre className="max-h-44 overflow-auto rounded-lg bg-brand-bg p-3 text-[11px] leading-relaxed text-textPrimary font-mono shadow-inner">
               <code>{gitDiff}</code>
             </pre>
           )}
         </div>
 
         {/* Code Viewer Panel */}
-        <div className="min-h-[300px] flex-1 overflow-hidden rounded-xl border border-line/20 bg-panel/30 flex flex-col">
-          {loadingFilePath === selectedFilePath ? (
+        <div className="min-h-[300px] flex-1 overflow-hidden rounded-xl bg-panel flex flex-col shadow-md">
+          {selectedFilePath && loadingFilePath === selectedFilePath ? (
             <div className="flex-1 flex items-center justify-center p-4 text-xs text-textSecondary animate-pulse">
               🔄 Streaming file content...
             </div>
           ) : selectedFileContent ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/10 bg-brand-sidebar/20 px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/10 bg-brand-sidebar px-4 py-2.5">
                 <h3 className="min-w-0 truncate font-mono text-xs font-semibold text-textPrimary">
                   📄 {selectedFileContent.path}
                 </h3>
-                <span className="text-[10px] text-textSecondary font-bold bg-brand-bg px-2 py-0.5 rounded-full border border-line/15">
+                <span className="text-[10px] text-textSecondary font-bold bg-brand-bg px-2 py-0.5 rounded-full">
                   {selectedFileContent.line_count} lines • {formatBytes(selectedFileContent.size)}
                 </span>
               </div>

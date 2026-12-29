@@ -8,6 +8,7 @@ export type WorkspaceMode =
   | "planner"
   | "editor"
   | "review"
+  | "security"
   | "commit";
 
 export type ChatMessage = {

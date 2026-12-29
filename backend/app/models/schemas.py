@@ -1,3 +1,4 @@
+from datetime import datetime
 from pydantic import BaseModel, Field, HttpUrl
 
 
@@ -17,6 +18,40 @@ class ProjectResponse(BaseModel):
     github_repo: str | None = None
     github_user_login: str | None = None
     github_permissions: dict = Field(default_factory=dict)
+    source: str = "github"
+    status_message: str | None = None
+    index_progress: dict | None = None
+    file_count: int = 0
+    chunk_count: int = 0
+    embedding: str | None = None
+    last_commit: str | None = None
+    last_synced_at: datetime | None = None
+
+
+class CreateLocalProjectRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class SyncProjectResponse(BaseModel):
+    status: str
+    message: str
+    changed_files: int = 0
+    commit: str | None = None
+    project: ProjectResponse
+
+
+class ProjectUpdatesResponse(BaseModel):
+    supported: bool
+    has_updates: bool = False
+    branch: str | None = None
+    local_commit: str | None = None
+    remote_commit: str | None = None
+    last_synced_at: datetime | None = None
+
+
+class UploadBatchResponse(BaseModel):
+    saved: int
+    skipped: int
 
 
 class GitHubAuthStartResponse(BaseModel):

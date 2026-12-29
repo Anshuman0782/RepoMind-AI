@@ -1,9 +1,10 @@
-import shutil
-from pathlib import Path
+import io
+import zipfile
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlencode
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Depends
+from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Depends, File, Form, UploadFile
 from fastapi.responses import RedirectResponse
 import httpx
 
@@ -17,6 +18,7 @@ from app.models.schemas import (
     CreateCommitRequest,
     CreateCommitResponse,
     CreateEditChangeSetRequest,
+    CreateLocalProjectRequest,
     CreateProjectRequest,
     EditChangeSetResponse,
     FileContentResponse,
@@ -24,6 +26,9 @@ from app.models.schemas import (
     GitHubAuthStartResponse,
     GitDiffResponse,
     ProjectResponse,
+    ProjectUpdatesResponse,
+    SyncProjectResponse,
+    UploadBatchResponse,
 )
 from app.services.codebase_tools import get_git_diff, list_files, read_file, search_code
 from app.services.commit_assistant_service import create_commit, prepare_commit
@@ -33,7 +38,26 @@ from app.services.editing_tools import (
     reject_edit_change_set,
     rollback_edit_change_set,
 )
-from app.services.repo_service import create_project, import_project, reindex_project, utc_now
+from app.services.file_scanner import is_ignored_dir
+from app.services.security.service import delete_project_scans
+from app.services.repo_service import (
+    GitCommandFailed,
+    RUNNING_STATUSES,
+    SOURCE_LOCAL,
+    SyncConflictError,
+    check_for_updates,
+    create_local_project,
+    create_project,
+    finish_local_upload,
+    import_project,
+    is_managed_repo_path,
+    reindex_project,
+    remove_tree,
+    run_sync_index,
+    save_uploaded_files,
+    sync_project,
+    utc_now,
+)
 from app.services.vector_store import delete_collection
 
 
@@ -44,13 +68,14 @@ GITHUB_WRITE_PERMISSIONS = {"admin", "maintain", "write"}
 
 def to_project_response(project: dict, user: dict | None = None) -> ProjectResponse:
     has_github = bool(user.get("github_access_token")) if user else False
-    
+    is_local = project.get("source") == SOURCE_LOCAL
+
     access_mode = project.get("access_mode", "read_only")
-    if has_github:
+    if has_github or is_local:
         access_mode = "write_enabled"
-        
+
     permissions = project.get("github_permissions") or {"pull": True, "push": False}
-    if has_github:
+    if has_github and not is_local:
         permissions = {"pull": True, "push": True}
 
     return ProjectResponse(
@@ -64,6 +89,14 @@ def to_project_response(project: dict, user: dict | None = None) -> ProjectRespo
         github_repo=project.get("github_repo"),
         github_user_login=project.get("github_user_login"),
         github_permissions=permissions,
+        source=project.get("source") or "github",
+        status_message=project.get("status_message"),
+        index_progress=project.get("index_progress"),
+        file_count=project.get("file_count") or 0,
+        chunk_count=project.get("chunk_count") or 0,
+        embedding=project.get("embedding"),
+        last_commit=project.get("last_commit"),
+        last_synced_at=project.get("last_synced_at"),
     )
 
 
@@ -275,23 +308,216 @@ async def list_project_files(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+async def _owned_project(project_id: str, user: dict) -> dict:
+    project = await db.projects.find_one({"_id": project_id, "user_id": user["_id"]})
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return project
+
+
 @router.post("/{project_id}/reindex", response_model=ProjectResponse)
 async def reindex_project_endpoint(
     project_id: str,
+    background_tasks: BackgroundTasks,
     current_user: dict = Depends(get_current_user),
 ) -> ProjectResponse:
-    project = await db.projects.find_one({"_id": project_id, "user_id": current_user["_id"]})
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
+    """Starts a full re-index in the background; poll the project for progress."""
+    project = await _owned_project(project_id, current_user)
+    if project.get("status") in RUNNING_STATUSES:
+        raise HTTPException(status_code=409, detail="This project is already importing or indexing.")
+    if not Path(project["local_path"]).exists():
+        raise HTTPException(status_code=404, detail="Project files are missing locally. Import it again.")
+
+    updates = {
+        "status": "indexing",
+        "status_message": "Starting re-index…",
+        "index_progress": {"phase": "scanning", "done": 0, "total": 0},
+        "updated_at": utc_now(),
+    }
+    await db.projects.update_one({"_id": project_id}, {"$set": updates})
+    background_tasks.add_task(reindex_project, project_id)
+    return to_project_response({**project, **updates}, current_user)
+
+
+@router.get("/{project_id}/updates", response_model=ProjectUpdatesResponse)
+async def project_updates_endpoint(
+    project_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> ProjectUpdatesResponse:
+    """Cheap check (no download) for new commits on GitHub."""
+    await _owned_project(project_id, current_user)
     try:
-        updated_project = await reindex_project(project_id)
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except Exception as exc:
+        return ProjectUpdatesResponse(**await check_for_updates(project_id))
+    except (GitCommandFailed, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return to_project_response(updated_project, current_user)
 
+@router.post("/{project_id}/sync", response_model=SyncProjectResponse)
+async def sync_project_endpoint(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    force: bool = False,
+    current_user: dict = Depends(get_current_user),
+) -> SyncProjectResponse:
+    """Pull the latest GitHub commit and re-index only the files that changed."""
+    await _owned_project(project_id, current_user)
+    try:
+        result = await sync_project(project_id, force=force)
+    except SyncConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (GitCommandFailed, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    changed = result.get("changed")
+    if result["status"] == "up_to_date":
+        message = "Already up to date with GitHub."
+    else:
+        background_tasks.add_task(run_sync_index, project_id, changed, result["commit"])
+        message = (
+            f"Pulled the latest changes ({len(changed)} file(s) changed). Updating the index…"
+            if changed is not None
+            else "Pulled the latest changes. Re-indexing the project…"
+        )
+    project = await db.projects.find_one({"_id": project_id})
+    return SyncProjectResponse(
+        status=result["status"],
+        message=message,
+        changed_files=len(changed or []),
+        commit=result.get("commit"),
+        project=to_project_response(project, current_user),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Local folder / file upload. Files go up in batches (start -> files -> finish)
+# so big folders never hit request-size or form-field limits.
+# ---------------------------------------------------------------------------
+
+MAX_SINGLE_UPLOAD_FILE = 5 * 1024 * 1024
+
+
+def _clean_upload_path(raw: str) -> str | None:
+    """Normalise a browser-supplied relative path; None if it must be skipped."""
+    path = raw.replace("\\", "/").strip().lstrip("/")
+    parts = [part for part in PurePosixPath(path).parts if part not in ("", ".")]
+    if not parts or any(part == ".." or ":" in part for part in parts):
+        return None
+    if any(is_ignored_dir(part) for part in parts[:-1]):
+        return None
+    if parts[-1].lower() in {".ds_store", "thumbs.db"}:
+        return None
+    return "/".join(parts)
+
+
+def _extract_zip(data: bytes) -> tuple[list[tuple[str, bytes]], int]:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as exc:
+        raise HTTPException(status_code=400, detail="That file is not a valid .zip archive.") from exc
+
+    entries = [info for info in archive.infolist() if not info.is_dir()]
+    names = [_clean_upload_path(info.filename) for info in entries]
+    # Drop a single shared top folder (e.g. "my-project-main/") from every path.
+    tops = {name.split("/")[0] for name in names if name and "/" in name}
+    strip_top = len(tops) == 1 and all(name and "/" in name for name in names if name)
+
+    files: list[tuple[str, bytes]] = []
+    skipped = 0
+    total = 0
+    for info, name in zip(entries, names):
+        if not name or info.file_size > MAX_SINGLE_UPLOAD_FILE:
+            skipped += 1
+            continue
+        if strip_top:
+            name = name.split("/", 1)[1]
+        total += info.file_size
+        if total > settings.max_upload_bytes or len(files) >= settings.max_upload_files:
+            raise HTTPException(status_code=413, detail="The archive is too large to import.")
+        files.append((name, archive.read(info)))
+    return files, skipped
+
+
+@router.post("/local", response_model=ProjectResponse)
+async def create_local_project_endpoint(
+    payload: CreateLocalProjectRequest,
+    current_user: dict = Depends(get_current_user),
+) -> ProjectResponse:
+    project = await create_local_project(payload.name.strip(), current_user["_id"])
+    Path(project["local_path"]).mkdir(parents=True, exist_ok=True)
+    return to_project_response(project, current_user)
+
+
+@router.post("/{project_id}/upload/start", response_model=ProjectResponse)
+async def start_local_reupload(
+    project_id: str,
+    current_user: dict = Depends(get_current_user),
+) -> ProjectResponse:
+    """Replace the files of a local project with a fresh upload (git history is kept)."""
+    project = await _owned_project(project_id, current_user)
+    if project.get("source") != SOURCE_LOCAL:
+        raise HTTPException(status_code=400, detail="Only uploaded projects can be replaced. Use Sync for GitHub projects.")
+    if project.get("status") in RUNNING_STATUSES:
+        raise HTTPException(status_code=409, detail="This project is already importing or indexing.")
+    await save_uploaded_files(Path(project["local_path"]), [], replace=True)
+    updates = {"status": "importing", "status_message": "Uploading files…", "updated_at": utc_now()}
+    await db.projects.update_one({"_id": project_id}, {"$set": updates})
+    return to_project_response({**project, **updates}, current_user)
+
+
+@router.post("/{project_id}/upload/files", response_model=UploadBatchResponse)
+async def upload_local_files(
+    project_id: str,
+    files: list[UploadFile] = File(...),
+    paths: list[str] = Form(default=[]),
+    current_user: dict = Depends(get_current_user),
+) -> UploadBatchResponse:
+    project = await _owned_project(project_id, current_user)
+    if project.get("source") != SOURCE_LOCAL:
+        raise HTTPException(status_code=400, detail="Files can only be uploaded to a local project.")
+
+    to_save: list[tuple[str, bytes]] = []
+    skipped = 0
+    for index, upload in enumerate(files):
+        raw_path = paths[index] if index < len(paths) and paths[index] else (upload.filename or "")
+        data = await upload.read()
+        if raw_path.lower().endswith(".zip") and len(files) == 1:
+            extracted, extra_skipped = _extract_zip(data)
+            to_save.extend(extracted)
+            skipped += extra_skipped
+            continue
+        clean = _clean_upload_path(raw_path)
+        if not clean or len(data) > MAX_SINGLE_UPLOAD_FILE:
+            skipped += 1
+            continue
+        to_save.append((clean, data))
+
+    saved = await save_uploaded_files(Path(project["local_path"]), to_save, replace=False)
+    return UploadBatchResponse(saved=saved, skipped=skipped + (len(to_save) - saved))
+
+
+@router.post("/{project_id}/upload/finish", response_model=ProjectResponse)
+async def finish_local_upload_endpoint(
+    project_id: str,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(get_current_user),
+) -> ProjectResponse:
+    project = await _owned_project(project_id, current_user)
+    if project.get("source") != SOURCE_LOCAL:
+        raise HTTPException(status_code=400, detail="Only uploaded projects can be finished.")
+    project_dir = Path(project["local_path"])
+    has_files = project_dir.exists() and any(child.name != ".git" for child in project_dir.iterdir())
+    if not has_files:
+        await db.projects.update_one(
+            {"_id": project_id},
+            {"$set": {"status": "import_failed", "status_message": "No files were uploaded.", "updated_at": utc_now()}},
+        )
+        raise HTTPException(status_code=400, detail="No usable files were uploaded.")
+
+    is_update = bool(project.get("last_commit"))
+    updates = {"status": "indexing", "status_message": "Preparing files…", "updated_at": utc_now()}
+    await db.projects.update_one({"_id": project_id}, {"$set": updates})
+    background_tasks.add_task(finish_local_upload, project_id, is_update)
+    return to_project_response({**project, **updates}, current_user)
 
 
 @router.get("/{project_id}/files/content", response_model=FileContentResponse)
@@ -472,19 +698,11 @@ async def delete_project(
     await db.projects.delete_one({"_id": project_id, "user_id": current_user["_id"]})
 
     await delete_collection(project_id)
+    await delete_project_scans(project_id)
 
     local_path = project.get("local_path")
-    if local_path:
-        repo_path = settings.repos_dir.joinpath(project_id).resolve()
-        repos_root = settings.repos_dir.resolve()
-        stored_path = repo_path
+    if local_path and is_managed_repo_path(Path(local_path)):
         try:
-            stored_path = repo_path if str(repo_path) == str(local_path) else Path(local_path).resolve()
+            remove_tree(Path(local_path))
         except OSError:
-            stored_path = repo_path
-
-        if stored_path == repos_root or repos_root not in stored_path.parents:
-            return
-
-        if stored_path.exists():
-            shutil.rmtree(stored_path, ignore_errors=True)
+            pass

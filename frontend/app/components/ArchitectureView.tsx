@@ -56,12 +56,12 @@ const NODE_WIDTH = 170;
 const NODE_HEIGHT = 64;
 
 const LAYERS: Record<LayerKey, { label: string; tone: string; short: string }> = {
-  experience: { label: "Experience", short: "UX", tone: "border-teal-500/30 bg-teal-950/20 text-teal-300" },
-  client: { label: "Client logic", short: "UI", tone: "border-sky-500/30 bg-sky-950/20 text-sky-300" },
-  edge: { label: "API boundary", short: "API", tone: "border-violet-500/30 bg-violet-950/20 text-violet-300" },
-  services: { label: "Agent services", short: "SVC", tone: "border-amber-500/30 bg-amber-950/20 text-amber-300" },
-  data: { label: "Data and storage", short: "DATA", tone: "border-emerald-500/30 bg-emerald-950/20 text-emerald-300" },
-  project: { label: "Project shell", short: "OPS", tone: "border-zinc-700 bg-zinc-800/40 text-zinc-300" },
+  experience: { label: "Experience", short: "UX", tone: "bg-teal-950/20 text-teal-300" },
+  client: { label: "Client logic", short: "UI", tone: "bg-sky-950/20 text-sky-300" },
+  edge: { label: "API boundary", short: "API", tone: "bg-violet-950/20 text-violet-300" },
+  services: { label: "Agent services", short: "SVC", tone: "bg-amber-950/20 text-amber-300" },
+  data: { label: "Data and storage", short: "DATA", tone: "bg-emerald-950/20 text-emerald-300" },
+  project: { label: "Project shell", short: "OPS", tone: "bg-surface2/40 text-textPrimary" },
 };
 
 
@@ -73,29 +73,32 @@ const FOCUS_LABELS: { mode: FocusMode; label: string }[] = [
 ];
 
 const PREFERRED_NODE_POSITIONS: Record<string, { x: number; y: number }> = {
-  interface: { x: 52, y: 118 },
-  "client-code": { x: 270, y: 118 },
-  "backend-code": { x: 488, y: 118 },
-  "data-content": { x: 718, y: 118 },
-  "project-config": { x: 52, y: 326 },
+  // Generic architecture classification
+  "project-config": { x: 52, y: 118 },
+  interface: { x: 270, y: 118 },
+  "client-code": { x: 488, y: 118 },
+  "backend-code": { x: 718, y: 118 },
+  "other-files": { x: 52, y: 326 },
   "docs-tests": { x: 270, y: 326 },
-  "other-files": { x: 488, y: 326 },
+  "data-content": { x: 718, y: 326 },
+
+  // Specific workspace architecture
   workspace: { x: 52, y: 118 },
   workspaces: { x: 270, y: 118 },
   "client-api": { x: 488, y: 118 },
   "api-routes": { x: 718, y: 118 },
-  "repo-services": { x: 270, y: 326 },
-  "agent-services": { x: 488, y: 326 },
-  storage: { x: 718, y: 326 },
   "project-shell": { x: 52, y: 326 },
+  storage: { x: 270, y: 326 },
+  "repo-services": { x: 488, y: 326 },
+  "agent-services": { x: 718, y: 326 },
 };
 
 const LAYER_FALLBACK_POSITIONS: Record<LayerKey, { x: number; y: number }> = {
   experience: { x: 52, y: 118 },
-  client: { x: 270, y: 118 },
-  edge: { x: 488, y: 118 },
+  client: { x: 488, y: 118 },
+  edge: { x: 718, y: 118 },
   services: { x: 488, y: 326 },
-  data: { x: 718, y: 118 },
+  data: { x: 270, y: 326 },
   project: { x: 52, y: 326 },
 };
 
@@ -516,6 +519,57 @@ function buildArchitecture(files: FileEntry[]) {
   return { nodes, connections };
 }
 
+function getConnectionCoords(
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  width: number,
+  height: number
+) {
+  const fromCX = fromX + width / 2;
+  const fromCY = fromY + height / 2;
+  const toCX = toX + width / 2;
+  const toCY = toY + height / 2;
+
+  let startX = fromCX;
+  let startY = fromCY;
+  let endX = toCX;
+  let endY = toCY;
+
+  const dx = toCX - fromCX;
+  const dy = toCY - fromCY;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+    if (dx > 0) {
+      startX = fromX + width;
+      startY = fromCY;
+      endX = toX;
+      endY = toCY;
+    } else {
+      startX = fromX;
+      startY = fromCY;
+      endX = toX + width;
+      endY = toCY;
+    }
+  } else {
+    if (dy > 0) {
+      startX = fromCX;
+      startY = fromY + height;
+      endX = toCX;
+      endY = toY;
+    } else {
+      startX = fromCX;
+      startY = fromY;
+      endX = toCX;
+      endY = toY + height;
+    }
+  }
+
+  return { startX, startY, endX, endY };
+}
+
+
 function nodeMatchesFocus(node: ArchitectureNode, focusMode: FocusMode) {
   if (focusMode === "overview") {
     return true;
@@ -563,7 +617,7 @@ export function ArchitectureView({
   const renderDiagram = (fullscreen = false) => (
     <div className={`hidden overflow-auto bg-brand-bg lg:block ${fullscreen ? "h-full p-6" : "p-4"}`}>
       <div
-        className={`relative rounded-md border border-line/25 bg-brand-bg ${fullscreen ? "mx-auto" : ""}`}
+        className={`relative rounded-md bg-brand-bg ${fullscreen ? "mx-auto" : ""}`}
         style={{ width: DIAGRAM_WIDTH, height: DIAGRAM_HEIGHT }}
       >
         <svg
@@ -581,7 +635,7 @@ export function ArchitectureView({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b5cf6" />
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#6366f1" />
             </marker>
           </defs>
           {visibleConnections.map((connection) => {
@@ -590,27 +644,91 @@ export function ArchitectureView({
             if (!from || !to) {
               return null;
             }
-            const startX = from.x + NODE_WIDTH;
-            const startY = from.y + NODE_HEIGHT / 2;
-            const endX = to.x;
-            const endY = to.y + NODE_HEIGHT / 2;
-            const bend = Math.max(48, Math.abs(endX - startX) / 2);
+            const { startX, startY, endX, endY } = getConnectionCoords(
+              from.x,
+              from.y,
+              to.x,
+              to.y,
+              NODE_WIDTH,
+              NODE_HEIGHT
+            );
+            const dx = endX - startX;
+            const dy = endY - startY;
             const labelX = (startX + endX) / 2;
-            const labelY = (startY + endY) / 2 - 8;
+            const labelY = (startY + endY) / 2;
+            const labelWidth = connection.label.length * 5.2 + 8;
+            const labelHeight = 14;
+
+            if (connection.from === "agent-services" && connection.to === "storage") {
+              const midX = (startX + endX) / 2;
+              const controlY = startY + 60;
+              return (
+                <g key={`${connection.from}-${connection.to}`}>
+                  <path
+                    d={`M ${startX} ${startY} Q ${midX} ${controlY} ${endX} ${endY}`}
+                    fill="none"
+                    stroke="rgba(99, 102, 241, 0.45)"
+                    strokeWidth="1.6"
+                    strokeDasharray="4 3"
+                    markerEnd={`url(#${fullscreen ? "architecture-arrow-fullscreen" : "architecture-arrow"})`}
+                  />
+                  <rect
+                    x={midX - labelWidth / 2}
+                    y={controlY - labelHeight / 2 - 8}
+                    width={labelWidth}
+                    height={labelHeight}
+                    rx="3"
+                    fill="var(--color-brand-bg)"
+                    className="stroke-line/30 stroke-[0.5px]"
+                  />
+                  <text
+                    x={midX}
+                    y={controlY - 8 + 3.5}
+                    textAnchor="middle"
+                    className="fill-textSecondary font-mono text-[8px] uppercase tracking-wider font-extrabold"
+                  >
+                    {connection.label}
+                  </text>
+                </g>
+              );
+            }
+
+            let cp1x = startX;
+            let cp1y = startY;
+            let cp2x = endX;
+            let cp2y = endY;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+              cp1x = startX + dx * 0.45;
+              cp2x = endX - dx * 0.45;
+            } else {
+              cp1y = startY + dy * 0.45;
+              cp2y = endY - dy * 0.45;
+            }
+
             return (
                <g key={`${connection.from}-${connection.to}`}>
                 <path
-                  d={`M ${startX} ${startY} C ${startX + bend} ${startY}, ${endX - bend} ${endY}, ${endX} ${endY}`}
+                  d={`M ${startX} ${startY} C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${endX} ${endY}`}
                   fill="none"
-                  stroke="rgba(139, 92, 246, 0.35)"
+                  stroke="rgba(99, 102, 241, 0.35)"
                   strokeWidth="1.6"
                   markerEnd={`url(#${fullscreen ? "architecture-arrow-fullscreen" : "architecture-arrow"})`}
                 />
+                <rect
+                  x={labelX - labelWidth / 2}
+                  y={labelY - labelHeight / 2}
+                  width={labelWidth}
+                  height={labelHeight}
+                  rx="3"
+                  fill="var(--color-brand-bg)"
+                  className="stroke-line/30 stroke-[0.5px]"
+                />
                 <text
                   x={labelX}
-                  y={labelY}
+                  y={labelY + 3.5}
                   textAnchor="middle"
-                  className="fill-textMuted font-mono text-[9px] uppercase tracking-wider font-bold"
+                  className="fill-textSecondary font-mono text-[8px] uppercase tracking-wider font-extrabold"
                 >
                   {connection.label}
                 </text>
@@ -626,21 +744,28 @@ export function ArchitectureView({
             <button
               key={node.id}
               type="button"
-              className={`absolute rounded-xl border px-4 py-3 text-left shadow-lg transition-all duration-200 hover:border-accent hover:bg-line/20 ${
-                selected ? "border-accent bg-accent-dim ring-2 ring-accent/30 shadow-lg shadow-accent/10" : "border-line/25 bg-panel hover:border-accent"
+              className={`absolute rounded-xl px-4 py-3 text-left transition-all duration-200 border ${
+                selected 
+                  ? "bg-accent-dim/20 border-accent/40 ring-4 ring-accent/10 shadow-[0_0_15px_rgba(99,102,241,0.15)]" 
+                  : "bg-panel border-brand-border/60 hover:bg-line/20 hover:border-line/80 shadow-md"
               }`}
               style={{ left: x, top: y, width: NODE_WIDTH, minHeight: NODE_HEIGHT }}
               onClick={() => setSelectedNodeId(node.id)}
             >
-              <span className="flex items-center gap-2">
-                <Icon className={selected ? "h-4 w-4 text-accent" : "h-4 w-4 text-textSecondary"} />
-                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
-                  {node.title}
+              <span className="flex items-center justify-between gap-1.5 min-w-0">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Icon className={selected ? "h-4 w-4 text-accent shrink-0" : "h-4 w-4 text-textSecondary shrink-0"} />
+                  <span className="min-w-0 truncate text-xs font-bold text-ink">
+                    {node.title}
+                  </span>
+                </span>
+                <span className={`text-[8px] font-extrabold px-1.5 py-0.5 rounded border leading-none shrink-0 ${LAYERS[node.layer].tone}`}>
+                  {LAYERS[node.layer].short}
                 </span>
               </span>
               <span className="mt-2 flex items-center justify-between gap-2 text-[10px] text-textSecondary font-medium">
-                <span className="truncate">{LAYERS[node.layer].label}</span>
-                <span className="text-textMuted font-bold">{node.paths.length} files</span>
+                <span className="truncate text-textMuted">{node.subtitle}</span>
+                <span className="text-textMuted font-extrabold shrink-0">{node.paths.length} files</span>
               </span>
             </button>
           );
@@ -652,14 +777,14 @@ export function ArchitectureView({
   const renderInspector = (compact = false) => (
     <>
       {!compact ? (
-        <div className="rounded-xl border border-line/20 bg-brand-sidebar/40 p-4">
+        <div className="rounded-xl bg-brand-sidebar shadow-sm p-4">
           <h3 className="text-sm font-semibold text-textPrimary">Layer legend</h3>
           <div className="mt-3 grid gap-2">
             {Object.entries(LAYERS).map(([key, layer]) => {
               const count = visibleNodes.filter((node) => node.layer === key).length;
               return (
-                <div key={key} className="flex items-center justify-between rounded-lg border border-line/10 px-3 py-2 text-xs">
-                  <span className={`rounded border px-2 py-1 font-semibold ${layer.tone}`}>{layer.short}</span>
+                <div key={key} className="flex items-center justify-between rounded-lg bg-panel px-3 py-2 text-xs">
+                  <span className={`rounded px-2 py-1 font-semibold ${layer.tone}`}>{layer.short}</span>
                   <span className="min-w-0 flex-1 truncate px-3 text-textSecondary font-medium">{layer.label}</span>
                   <span className="text-textMuted font-bold">{count}</span>
                 </div>
@@ -669,12 +794,12 @@ export function ArchitectureView({
         </div>
       ) : null}
  
-      <div className="min-h-0 flex-1 rounded-xl border border-line/20 bg-brand-sidebar/40 flex flex-col">
+      <div className="min-h-0 flex-1 rounded-xl bg-brand-sidebar shadow-sm flex flex-col">
         {selectedNode ? (
           <>
-            <div className="border-b border-line/15 p-4 bg-brand-sidebar/20">
+            <div className="p-4 bg-brand-sidebar">
               <div className="flex items-start gap-3">
-                <span className={`rounded-lg border p-2 ${LAYERS[selectedNode.layer].tone}`}>
+                <span className={`rounded-lg p-2 ${LAYERS[selectedNode.layer].tone}`}>
                   <selectedNode.icon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
@@ -684,7 +809,7 @@ export function ArchitectureView({
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {selectedNode.signals.map((signal) => (
-                  <span key={signal} className="rounded border border-line/15 bg-brand-bg px-2 py-0.5 text-[10px] font-mono text-textSecondary">
+                  <span key={signal} className="rounded bg-brand-bg px-2 py-0.5 text-[10px] font-mono text-textSecondary">
                     {signal}
                   </span>
                 ))}
@@ -698,7 +823,7 @@ export function ArchitectureView({
                 </span>
                 <span className="font-mono text-[10px] text-textMuted">{formatBytes(selectedNodeSize)}</span>
               </div>
-              <div className={`overflow-y-auto rounded-lg border border-line/15 bg-brand-bg divide-y divide-line/15 ${
+              <div className={`overflow-y-auto rounded-lg bg-brand-bg divide-y divide-line/10 shadow-inner ${
                 compact ? "max-h-[calc(100vh-300px)]" : "max-h-[300px]"
               }`}>
                 {selectedNode.paths.map((path) => (
@@ -708,7 +833,7 @@ export function ArchitectureView({
                     className="block w-full px-3 py-2 text-left text-xs text-textSecondary hover:bg-line/15 hover:text-ink transition font-mono truncate"
                     onClick={() => onOpenFile(path)}
                   >
-                    📄 {path}
+                    {path}
                   </button>
                 ))}
               </div>
@@ -726,7 +851,7 @@ export function ArchitectureView({
     <div className="min-h-0 flex-1 overflow-y-auto py-4">
       <div className="flex flex-col gap-4">
         {/* Info panel */}
-        <div className="rounded-xl border border-line/20 bg-brand-sidebar/40 p-4">
+        <div className="rounded-xl bg-brand-sidebar shadow-sm p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-textPrimary">
@@ -740,27 +865,27 @@ export function ArchitectureView({
               </p>
             </div>
             <div className="grid grid-cols-3 gap-2 text-xs sm:min-w-80">
-              <div className="rounded-lg border border-line/15 bg-brand-bg px-3 py-2">
+              <div className="rounded-lg bg-brand-bg shadow-inner px-3 py-2">
                 <span className="block text-[10px] text-textMuted font-bold uppercase tracking-wider">Files</span>
                 <span className="text-sm font-bold text-textPrimary">{isLoading ? "..." : files.length}</span>
               </div>
-              <div className="rounded-lg border border-line/15 bg-brand-bg px-3 py-2">
+              <div className="rounded-lg bg-brand-bg shadow-inner px-3 py-2">
                 <span className="block text-[10px] text-textMuted font-bold uppercase tracking-wider">Frontend</span>
                 <span className="text-sm font-bold text-textPrimary">{frontendCount}</span>
               </div>
-              <div className="rounded-lg border border-line/15 bg-brand-bg px-3 py-2">
+              <div className="rounded-lg bg-brand-bg shadow-inner px-3 py-2">
                 <span className="block text-[10px] text-textMuted font-bold uppercase tracking-wider">Backend</span>
                 <span className="text-sm font-bold text-textPrimary">{backendCount}</span>
               </div>
             </div>
           </div>
  
-          <div className="mt-4 flex flex-col gap-3 border-t border-line/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-4 flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold text-textSecondary">
               <SlidersHorizontal className="h-4 w-4 text-accent" />
               Focus Layer
             </div>
-            <div className="flex flex-wrap gap-1 rounded-xl border border-line/15 bg-brand-sidebar p-1 text-xs">
+            <div className="flex flex-wrap gap-1 rounded-xl bg-brand-sidebar p-1 text-xs shadow-inner">
               {FOCUS_LABELS.map((item) => (
                 <button
                   key={item.mode}
@@ -785,7 +910,7 @@ export function ArchitectureView({
 
         <div className="grid min-h-[560px] gap-4 xl:grid-cols-[1fr_320px]">
           {/* Main Visual Map Container */}
-          <div className="min-h-[460px] overflow-hidden rounded-xl border border-line/20 bg-brand-sidebar/10 flex flex-col">
+          <div className="min-h-[460px] overflow-hidden rounded-xl bg-brand-sidebar flex flex-col shadow-md">
             {selectedProjectId && visibleNodes.length > 0 ? (
               <>
                 {/* Mobile list fallback */}
@@ -798,12 +923,12 @@ export function ArchitectureView({
                         key={node.id}
                         type="button"
                         className={`rounded-xl border p-3 text-left shadow transition-all duration-150 ${
-                          selected ? "border-accent bg-accent-dim ring-2 ring-accent/25" : "border-line/15 bg-panel"
+                          selected ? "bg-accent-dim ring-2 ring-accent/20" : "bg-panel"
                         }`}
                         onClick={() => setSelectedNodeId(node.id)}
                       >
                         <div className="flex items-start gap-2">
-                          <span className={`rounded-lg border p-1.5 ${LAYERS[node.layer].tone}`}>
+                          <span className={`rounded-lg p-1.5 ${LAYERS[node.layer].tone}`}>
                             <Icon className="h-4 w-4" />
                           </span>
                           <span className="min-w-0">
@@ -826,7 +951,7 @@ export function ArchitectureView({
                 <div className="relative flex-1 hidden lg:block">
                   <button
                     type="button"
-                    className="absolute right-4 top-4 z-10 rounded-lg border border-line/35 bg-brand-bg p-2.5 text-textSecondary shadow-md hover:border-accent hover:text-ink transition"
+                    className="absolute right-4 top-4 z-10 rounded-lg bg-surface2 p-2.5 text-textSecondary shadow-md hover:text-ink transition hover:bg-surface3"
                     onClick={() => setIsFullscreen(true)}
                     aria-label="Open architecture fullscreen"
                     title="Fullscreen Mode"
@@ -860,16 +985,16 @@ export function ArchitectureView({
       </div>
 
       {isFullscreen ? (
-        <div className="fixed inset-0 z-[9999] bg-zinc-950">
+        <div className="fixed inset-0 z-[9999] bg-brand-sidebar">
           <div className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-950 px-4 py-3 text-white">
+            <div className="flex items-center justify-between border-b border-line bg-brand-sidebar px-4 py-3 text-white">
               <div>
                 <p className="text-sm font-semibold">Architecture map</p>
-                <p className="text-xs text-zinc-400">{selectedProject?.name ?? "Selected project"}</p>
+                <p className="text-xs text-textSecondary">{selectedProject?.name ?? "Selected project"}</p>
               </div>
               <button
                 type="button"
-                className="inline-flex items-center gap-2 rounded-md border border-zinc-700 px-3 py-2 text-sm font-medium text-zinc-100 hover:bg-zinc-800"
+                className="inline-flex items-center gap-2 rounded-md bg-surface2 px-3 py-2 text-sm font-medium text-textPrimary hover:bg-surface3"
                 onClick={() => setIsFullscreen(false)}
               >
                 <Minimize2 className="h-4 w-4" />

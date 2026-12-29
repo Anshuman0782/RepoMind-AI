@@ -55,25 +55,25 @@ export function EditorView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto py-4">
       <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <form className="glass-panel shadow-2xl rounded-2xl p-5 border border-line/40 backdrop-blur-md flex flex-col justify-between" onSubmit={onCreateEditPreview}>
+        <form className="glass-panel rounded-2xl p-5 flex flex-col justify-between" onSubmit={onCreateEditPreview}>
           <div className="space-y-4">
             {!canWrite && selectedProjectId ? (
-              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs sm:text-sm leading-relaxed text-amber-300">
-                ⚠️ This repo is read-only. Connect GitHub with write access before creating, editing, deleting,
+              <div className="rounded-xl bg-amber-500/5 p-4 text-xs sm:text-sm leading-relaxed text-amber-300">
+                This repo is read-only. Connect GitHub with write access before creating, editing, deleting,
                 applying, or rolling back files.
               </div>
             ) : null}
             
             <div>
               <label className="text-[10px] font-bold uppercase tracking-wider text-textMuted">Action</label>
-              <div className="mt-2 grid grid-cols-3 rounded-xl border border-line/55 bg-brand-sidebar p-1 text-xs sm:text-sm font-medium">
+              <div className="mt-2 grid grid-cols-3 rounded-xl bg-brand-sidebar p-1 text-xs sm:text-sm font-medium">
                 {(["edit", "create", "delete"] as const).map((action) => (
                   <button
                     key={action}
                     type="button"
                     className={`rounded-lg px-3 py-2 font-semibold capitalize transition-all duration-200 ${
                       editAction === action 
-                        ? "bg-accent text-white shadow-lg shadow-accent/20" 
+                        ? "bg-accent text-white shadow-accent/20" 
                         : "text-textSecondary hover:text-ink hover:bg-line/20"
                     }`}
                     onClick={() => {
@@ -99,7 +99,7 @@ export function EditorView({
               </label>
               <input
                 id="edit-file-path"
-                className="mt-2 w-full rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all duration-200 font-mono"
+                className="mt-2 w-full rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-accent/20 transition-all duration-200 font-mono"
                 placeholder="src/example.ts"
                 value={editFilePath}
                 onChange={(event) => {
@@ -123,7 +123,7 @@ export function EditorView({
                   {editAction === "edit" ? (
                     <button
                       type="button"
-                      className="rounded-lg border border-line/65 bg-transparent px-3 py-1 text-xs font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition duration-200 disabled:opacity-60"
+                      className="rounded-lg bg-surface2 px-3 py-1 text-xs font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition duration-200 disabled:opacity-60"
                       onClick={() => {
                         void loadEditorFileContent();
                       }}
@@ -135,7 +135,7 @@ export function EditorView({
                 </div>
                 <textarea
                   id="edit-content"
-                  className="mt-1 min-h-80 w-full resize-y rounded-xl border border-line/60 bg-brand-bg text-ink placeholder-textMuted px-4 py-3 font-mono text-[11px] leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all duration-200"
+                  className="mt-1 min-h-80 w-full resize-y rounded-xl bg-brand-bg text-ink placeholder-textMuted px-4 py-3 font-mono text-[11px] leading-relaxed outline-none focus:ring-2 focus:ring-accent/20 transition-all duration-200"
                   placeholder={
                     editAction === "edit"
                       ? "Enter a file path above to load the current file..."
@@ -152,7 +152,7 @@ export function EditorView({
 
           <div className="mt-5">
             <button
-              className="w-full rounded-xl bg-accent text-white px-5 py-2.5 text-sm font-semibold shadow-lg shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full rounded-xl bg-accent text-white px-5 py-2.5 text-sm font-semibold shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
               disabled={controlsDisabled}
             >
               {pendingAction === "edit-preview" ? "Creating preview..." : "Preview diff"}
@@ -160,14 +160,14 @@ export function EditorView({
           </div>
         </form>
 
-        <div className="glass-panel shadow-2xl rounded-2xl p-5 border border-line/40 backdrop-blur-md flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/20 pb-4">
+        <div className="glass-panel rounded-2xl p-5 flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
             <div>
               <h3 className="text-sm font-bold text-textPrimary">Change set</h3>
               <p className="mt-1 text-xs text-textSecondary">Preview first, then apply only after approval.</p>
             </div>
             {activeEditChangeSet ? (
-              <span className="rounded-full bg-accent-dim border border-accent/30 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
+              <span className="rounded-full bg-accent-dim px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent">
                 {activeEditChangeSet.status.replace("_", " ")}
               </span>
             ) : null}
@@ -176,18 +176,18 @@ export function EditorView({
           {activeEditChangeSet ? (
             <div className="mt-4 flex-1 flex flex-col justify-between space-y-4">
               <div className="space-y-4">
-                <div className="rounded-xl border border-line/30 bg-brand-sidebar/45 p-4">
+                <div className="rounded-xl bg-brand-sidebar/45 shadow-sm p-4">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-textMuted">Proposed files</p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {activeEditChangeSet.files.map((file) => (
-                      <span key={file} className="rounded-md border border-line/30 bg-panel px-2.5 py-1 text-[11px] font-mono text-textSecondary hover:border-accent/40 transition">
+                      <span key={file} className="rounded-md bg-panel px-2.5 py-1 text-[11px] font-mono text-textSecondary hover:bg-surface3 transition">
                         {file}
                       </span>
                     ))}
                   </div>
                 </div>
 
-                <pre className="max-h-[350px] overflow-auto rounded-xl border border-line/30 bg-brand-bg p-4 font-mono text-[11px] leading-relaxed text-textPrimary">
+                <pre className="max-h-[350px] overflow-auto rounded-xl bg-brand-bg p-4 font-mono text-[11px] leading-relaxed text-textPrimary">
                   <code>{activeEditChangeSet.diff || "No diff available."}</code>
                 </pre>
               </div>
@@ -198,7 +198,7 @@ export function EditorView({
                     <>
                       <button
                         type="button"
-                        className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed flex-1"
+                        className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-accent/25 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed flex-1"
                         onClick={onApplyEdit}
                         disabled={busy || !canWrite}
                       >
@@ -206,7 +206,7 @@ export function EditorView({
                       </button>
                       <button
                         type="button"
-                        className="rounded-xl border border-line bg-transparent px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="rounded-xl bg-surface2 px-5 py-2.5 text-sm font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed"
                         onClick={onRejectEdit}
                         disabled={busy}
                       >
@@ -217,7 +217,7 @@ export function EditorView({
                   {activeEditChangeSet.status === "applied" ? (
                     <button
                       type="button"
-                      className="rounded-xl border border-red-500/30 bg-transparent px-5 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500/10 transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed w-full"
+                      className="rounded-xl bg-rose-dim/20 px-5 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500/20 transition duration-200 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed w-full"
                       onClick={onRollbackEdit}
                       disabled={busy || !canWrite}
                     >
@@ -227,10 +227,10 @@ export function EditorView({
                 </div>
 
                 {activeEditChangeSet.status === "applied" && reviewSuggestionFiles.length > 0 ? (
-                  <div className="rounded-xl border border-accent/20 bg-accent-dim p-4">
+                  <div className="rounded-xl bg-accent-dim/60 p-4 shadow-sm">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <p className="text-sm font-bold text-accent">🔬 Review this change?</p>
+                        <p className="text-sm font-medium text-ink">Review this change?</p>
                         <p className="mt-1 text-xs text-textSecondary leading-relaxed">
                           RepoMind can inspect the applied diff and suggest tests before you commit.
                         </p>
@@ -238,7 +238,7 @@ export function EditorView({
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <button
                           type="button"
-                          className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-accent/20 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40"
+                          className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-white shadow-accent/20 hover:bg-accent-light transition duration-200 active:scale-[0.98] disabled:opacity-40"
                           onClick={onSuggestedCodeReview}
                           disabled={busy}
                         >
@@ -246,7 +246,7 @@ export function EditorView({
                         </button>
                         <button
                           type="button"
-                          className="rounded-xl border border-line bg-transparent px-4 py-2 text-xs font-semibold text-textSecondary hover:bg-line/20 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40"
+                          className="rounded-xl bg-surface2 px-4 py-2 text-xs font-semibold text-textSecondary hover:bg-surface3 hover:text-ink transition duration-200 active:scale-[0.98] disabled:opacity-40"
                           onClick={clearReviewSuggestion}
                           disabled={busy}
                         >
@@ -259,7 +259,7 @@ export function EditorView({
               </div>
             </div>
           ) : (
-            <div className="mt-6 flex-1 flex items-center justify-center rounded-xl border border-dashed border-line/40 bg-brand-bg/40 p-6 text-xs sm:text-sm text-textSecondary text-center leading-relaxed">
+            <div className="mt-6 flex-1 flex items-center justify-center rounded-xl bg-brand-bg p-6 text-xs sm:text-sm text-textSecondary text-center leading-relaxed">
               Create a preview to see the exact paths and diff before any local file is touched.
             </div>
           )}

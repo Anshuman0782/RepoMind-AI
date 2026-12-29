@@ -9,7 +9,6 @@ import {
   Loader2, 
   AlertCircle, 
   CheckCircle2, 
-  Sparkles, 
   Lock, 
   ArrowLeft,
   Eye,
@@ -191,31 +190,16 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
     <div className="min-height-viewport flex items-center justify-center p-6 select-none bg-brand-bg relative overflow-hidden" 
          style={{ minHeight: '100vh', background: 'var(--color-brand-bg)' }}>
       
-      {/* Dynamic Background Glow Orbs */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 animate-pulse pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 animate-pulse pointer-events-none" style={{ animationDelay: '2s' }} />
+      <div className="w-full max-w-md rounded-xl border border-line bg-panel p-8 relative z-10">
 
-      <div className="w-full max-w-md glass-panel rounded-2xl border border-line shadow-2xl p-8 relative z-10 transition-all duration-300"
-           style={{ 
-             background: 'var(--color-glass-panel-bg)',
-             borderColor: 'var(--color-glass-panel-border)',
-             boxShadow: '0 20px 50px -12px rgba(0,0,0,0.5)'
-           }}>
-        
-        {/* App Logo & Header */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4 transition-all duration-500 hover:rotate-12"
-               style={{ 
-                 background: 'linear-gradient(135deg, var(--color-accent), #a78bfa)',
-                 boxShadow: '0 8px 24px -6px var(--color-accent)'
-               }}>
-            <Sparkles className="w-7 h-7 text-white" />
-          </div>
-          <h1 className="text-3xl font-extrabold tracking-tight" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>
-            RepoMind AI
+        {/* App logo and header */}
+        <div className="mb-8">
+          <img src="/logo.jpg" alt="RepoMind" className="mb-5 h-10 w-10 rounded-lg object-cover" />
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            {mode === 'signup' ? 'Create your account' : mode === 'login' ? 'Sign in to RepoMind' : 'RepoMind'}
           </h1>
-          <p className="text-sm mt-1" style={{ color: 'var(--color-text-secondary)' }}>
-            Elevate your repository comprehension
+          <p className="mt-1 text-sm text-textSecondary">
+            Ask questions about your codebase and get answers with the lines they come from.
           </p>
         </div>
 
@@ -246,7 +230,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                 Username
               </label>
               <div className="relative group">
-                <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-purple-400" 
+                <UserIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-accent" 
                           style={{ color: 'var(--color-text-muted)' }} />
                 <input
                   type="text"
@@ -254,7 +238,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                   placeholder="john_doe"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border bg-black/20 focus:outline-none transition-all text-sm"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-sm"
                   style={{ 
                     borderColor: 'var(--color-glass-panel-border)', 
                     color: 'var(--color-text-primary)'
@@ -271,7 +255,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                 {mode === 'login' ? 'Email or Username' : 'Email Address'}
               </label>
               <div className="relative group">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-purple-400" 
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-accent" 
                       style={{ color: 'var(--color-text-muted)' }} />
                 <input
                   type={mode === 'login' ? 'text' : 'email'}
@@ -279,7 +263,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                   placeholder={mode === 'login' ? 'Enter username or email' : 'you@example.com'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border bg-black/20 focus:outline-none transition-all text-sm"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-sm"
                   style={{ 
                     borderColor: 'var(--color-glass-panel-border)', 
                     color: 'var(--color-text-primary)'
@@ -300,7 +284,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                   type="email"
                   disabled
                   value={email}
-                  className="w-full px-4 py-2.5 rounded-xl border bg-black/40 text-sm focus:outline-none opacity-60"
+                  className="w-full px-4 py-2.5 rounded-xl border-0 bg-black/50 text-sm focus:outline-none opacity-60"
                   style={{ 
                     borderColor: 'var(--color-glass-panel-border)', 
                     color: 'var(--color-text-primary)'
@@ -320,7 +304,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                     placeholder="Enter 6-digit OTP"
                     value={otp}
                     onChange={(e) => setOtp(e.target.value)}
-                    className="w-full pl-11 pr-4 py-2.5 rounded-xl border bg-black/20 focus:outline-none transition-all text-sm tracking-widest text-center font-bold"
+                    className="w-full pl-11 pr-4 py-2.5 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-sm tracking-widest text-center font-bold"
                     style={{ 
                       borderColor: 'var(--color-glass-panel-border)', 
                       color: 'var(--color-text-primary)'
@@ -350,7 +334,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                 )}
               </div>
               <div className="relative group">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-purple-400" 
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 transition-colors group-focus-within:text-accent" 
                       style={{ color: 'var(--color-text-muted)' }} />
                 <input
                   type={showPassword ? 'text' : 'password'}
@@ -358,7 +342,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                   placeholder={mode === 'signup' ? 'Create a strong password' : mode === 'reset' ? 'Enter new password' : '••••••••'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-11 pr-11 py-2.5 rounded-xl border bg-black/20 focus:outline-none transition-all text-sm"
+                  className="w-full pl-11 pr-11 py-2.5 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-sm"
                   style={{ 
                     borderColor: 'var(--color-glass-panel-border)', 
                     color: 'var(--color-text-primary)'
@@ -367,7 +351,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 hover:text-purple-400 transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 hover:text-accent transition-colors"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -390,7 +374,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                   placeholder="Repeat your password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border bg-black/20 focus:outline-none transition-all text-sm"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-sm"
                   style={{ 
                     borderColor: 'var(--color-glass-panel-border)', 
                     color: 'var(--color-text-primary)'
@@ -404,9 +388,9 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
           <button
             type="submit"
             disabled={loading || githubLoading}
-            className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 font-bold text-white transition-all duration-300 relative overflow-hidden group shadow-lg hover:shadow-purple-500/20 active:scale-[0.98]"
+            className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 font-bold text-white transition-all duration-300 relative overflow-hidden group active:scale-[0.98]"
             style={{ 
-              background: 'linear-gradient(135deg, var(--color-accent), var(--color-brand-accent))',
+              background: 'var(--color-accent)',
             }}
           >
             {loading ? (
@@ -465,7 +449,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
           <>
             <div className="relative my-6 flex items-center justify-center">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t" style={{ borderColor: 'var(--color-glass-panel-border)' }} />
+                <div className="w-full bg-transparent" style={{ height: "1px" }} />
               </div>
               <span className="relative px-3 text-xs uppercase font-semibold tracking-widest bg-brand-bg" 
                     style={{ 
@@ -482,7 +466,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
               type="button"
               disabled={loading || githubLoading}
               onClick={handleGitHubLoginClick}
-              className="w-full py-3 px-4 rounded-xl border flex items-center justify-center gap-2.5 font-bold transition-all duration-300 bg-white/[0.03] hover:bg-white/[0.08] active:scale-[0.98]"
+              className="w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2.5 font-bold transition-all duration-300 bg-white/[0.03] hover:bg-white/[0.08] active:scale-[0.98]"
               style={{ 
                 borderColor: 'var(--color-glass-panel-border)', 
                 color: 'var(--color-text-primary)'
@@ -492,7 +476,7 @@ export default function AuthView({ onSuccess }: AuthViewProps) {
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
                 <>
-                  <GithubIcon className="w-5 h-5 text-purple-400" />
+                  <GithubIcon className="w-5 h-5 text-accent" />
                   <span>Log in with GitHub</span>
                 </>
               )}

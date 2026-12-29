@@ -83,6 +83,29 @@ Open:
 http://localhost:3000
 ```
 
+## Security Analysis
+
+Every imported, synced or uploaded project is scanned automatically once indexing finishes (Security tab). Findings come only from established, deterministic sources; the LLM explains findings but never invents them.
+
+| Check | Tool / source |
+| --- | --- |
+| Code vulnerabilities and insecure config (Dockerfile, GitHub Actions, Terraform, Kubernetes) | [Semgrep CE](https://semgrep.dev) with the registry rule packs in `SECURITY_SEMGREP_PACKS` |
+| Hard-coded secrets | [detect-secrets](https://github.com/Yelp/detect-secrets) + Semgrep secret rules |
+| Known-vulnerable dependencies (npm, PyPI, Go, crates.io, RubyGems, Packagist, Maven, NuGet) | [OSV.dev](https://osv.dev) API, using lockfiles where present |
+| Non-existent ("hallucinated") or brand-new packages, common in AI-generated code | PyPI / npm registries and [deps.dev](https://deps.dev) |
+| Committed key, credential and environment files | built-in file check |
+
+Install the two scanners once, as isolated tools (they are not app dependencies):
+
+```bash
+uv tool install semgrep
+uv tool install detect-secrets
+```
+
+If a scanner is missing, the scan still runs the other checks and the Security tab says which part was skipped. Semgrep rules are downloaded on the first scan and cached in `data/security-rules` for 7 days. Settings (`SECURITY_AUTO_SCAN`, `SECURITY_AI_EXPLAIN_LIMIT`, `SECURITY_SEMGREP_TIMEOUT_SECONDS`, …) are in `backend/app/core/config.py`.
+
+Limits worth knowing: static analysis cannot prove code is safe. Business-logic and authorization flaws, and data flows that cross files, still need a human review. Findings marked "Needs review" come from audit rules with lower confidence.
+
 ## MVP Flow
 
 1. Create a project from a GitHub URL.

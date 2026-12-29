@@ -148,7 +148,7 @@ export default function SettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-all duration-300 animate-fade-in">
-      <div className="w-full max-w-2xl glass-panel rounded-2xl border border-line shadow-2xl overflow-hidden flex flex-col md:flex-row relative max-h-[90vh] md:max-h-[600px] z-10 transition-all duration-300"
+      <div className="w-full max-w-2xl glass-panel rounded-2xl overflow-hidden flex flex-col md:flex-row relative max-h-[90vh] md:max-h-[600px] z-10 transition-all duration-300"
            style={{ 
              background: 'var(--color-glass-panel-bg)',
              borderColor: 'var(--color-glass-panel-border)',
@@ -158,17 +158,17 @@ export default function SettingsModal({
         {/* Absolute Close Icon */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-lg p-1.5 bg-panel border border-line/25 text-zinc-400 hover:text-ink hover:bg-line/45 transition-colors z-20"
+          className="absolute right-4 top-4 rounded-lg p-1.5 bg-panel text-textSecondary hover:text-ink hover:bg-line/45 transition-colors z-20 shadow-sm"
         >
           <X className="w-4.5 h-4.5" />
         </button>
 
         {/* Modal Left Sidebar - Tabs */}
-        <div className="w-full md:w-48 border-b md:border-b-0 md:border-r p-5 md:py-6 flex flex-col gap-1 shrink-0 bg-black/10"
+        <div className="w-full md:w-48 p-5 md:py-6 flex flex-col gap-1 shrink-0 bg-black/10"
              style={{ borderColor: 'var(--color-glass-panel-border)' }}>
           <div className="flex items-center gap-2 mb-6 hidden md:flex">
-            <Settings className="w-5 h-5 text-purple-400 animate-spin-slow" />
-            <h3 className="font-bold text-sm tracking-wide uppercase" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>
+            <Settings className="w-5 h-5 text-accent" />
+            <h3 className="font-bold text-sm tracking-wide uppercase" style={{ color: 'var(--color-text-primary)', fontFamily: 'inherit' }}>
               Settings
             </h3>
           </div>
@@ -177,8 +177,8 @@ export default function SettingsModal({
             onClick={() => { setActiveTab('profile'); resetFeedback(); }}
             className={`w-full py-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all text-left ${
               activeTab === 'profile' 
-                ? 'bg-purple-600/15 border-purple-500/20 text-purple-400 font-bold border' 
-                : 'text-zinc-400 hover:text-ink hover:bg-white/[0.03] border border-transparent'
+                ? 'bg-accent-dim text-accent font-bold' 
+                : 'text-textSecondary hover:text-ink hover:bg-white/[0.03]'
             }`}
           >
             <UserIcon className="w-4 h-4" />
@@ -189,8 +189,8 @@ export default function SettingsModal({
             onClick={() => { setActiveTab('github'); resetFeedback(); }}
             className={`w-full py-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all text-left ${
               activeTab === 'github' 
-                ? 'bg-purple-600/15 border-purple-500/20 text-purple-400 font-bold border' 
-                : 'text-zinc-400 hover:text-ink hover:bg-white/[0.03] border border-transparent'
+                ? 'bg-accent-dim text-accent font-bold' 
+                : 'text-textSecondary hover:text-ink hover:bg-white/[0.03]'
             }`}
           >
             <GithubIcon style={{ width: 16, height: 16 }} />
@@ -201,8 +201,8 @@ export default function SettingsModal({
             onClick={() => { setActiveTab('theme'); resetFeedback(); }}
             className={`w-full py-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all text-left ${
               activeTab === 'theme' 
-                ? 'bg-purple-600/15 border-purple-500/20 text-purple-400 font-bold border' 
-                : 'text-zinc-400 hover:text-ink hover:bg-white/[0.03] border border-transparent'
+                ? 'bg-accent-dim text-accent font-bold' 
+                : 'text-textSecondary hover:text-ink hover:bg-white/[0.03]'
             }`}
           >
             {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -215,7 +215,7 @@ export default function SettingsModal({
           {/* Red Logout Button */}
           <button
             onClick={handleLogoutClick}
-            className="w-full py-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all text-left text-red-400 hover:text-red-300 hover:bg-red-500/10 border border-transparent mt-auto"
+            className="w-full py-2.5 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-2.5 transition-all text-left text-red-400 hover:text-red-300 hover:bg-red-500/10 mt-auto"
           >
             <LogOut className="w-4 h-4" />
             <span>Log Out</span>
@@ -227,14 +227,14 @@ export default function SettingsModal({
           
           {/* Notifications */}
           {error && (
-            <div className="flex items-center gap-2.5 p-3 rounded-lg border border-red-500/20 bg-red-500/10 text-red-400 text-xs mb-5 shrink-0">
+            <div className="flex items-center gap-2.5 p-3 rounded-lg bg-red-500/10 text-red-400 text-xs mb-5 shrink-0">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <p className="font-semibold">{error}</p>
             </div>
           )}
 
           {success && (
-            <div className="flex items-center gap-2.5 p-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 text-xs mb-5 shrink-0">
+            <div className="flex items-center gap-2.5 p-3 rounded-lg bg-emerald-500/10 text-emerald-400 text-xs mb-5 shrink-0">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <p className="font-semibold">{success}</p>
             </div>
@@ -248,25 +248,25 @@ export default function SettingsModal({
                 {/* Username Modification */}
                 <form onSubmit={handleUpdateUsername} className="space-y-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                    <label className="text-xs font-bold uppercase tracking-wider text-textSecondary">
                       Profile Username
                     </label>
                     <div className="flex gap-2.5">
                       <div className="relative flex-1 group">
-                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500 transition-colors group-focus-within:text-purple-400" />
+                        <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-textMuted transition-colors group-focus-within:text-accent" />
                         <input
                           type="text"
                           required
                           value={newUsername}
                           onChange={(e) => setNewUsername(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2 rounded-xl border bg-black/20 focus:outline-none transition-all text-xs"
+                          className="w-full pl-10 pr-4 py-2 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-xs"
                           style={{ borderColor: 'var(--color-glass-panel-border)', color: 'var(--color-text-primary)' }}
                         />
                       </div>
                       <button
                         type="submit"
                         disabled={loading || newUsername === currentUser.username}
-                        className="py-2 px-4 rounded-xl font-bold text-xs text-white transition-all bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 shrink-0"
+                        className="py-2 px-4 rounded-xl font-bold text-xs text-white transition-all bg-accent hover:bg-accent-light disabled:opacity-40 shrink-0"
                       >
                         Update Name
                       </button>
@@ -274,25 +274,25 @@ export default function SettingsModal({
                   </div>
                 </form>
 
-                <div className="border-t" style={{ borderColor: 'var(--color-glass-panel-border)' }} />
+                <div className="bg-transparent" style={{ height: "1px" }} />
 
                 {/* Password Modification */}
                 <form onSubmit={handleUpdatePassword} className="space-y-3">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-textSecondary mb-1">
                     Change Credentials Password
                   </h4>
                   
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-zinc-500 uppercase">Current Password</label>
+                    <label className="text-[10px] font-semibold text-textMuted uppercase">Current Password</label>
                     <div className="relative group">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500 group-focus-within:text-purple-400" />
+                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-textMuted group-focus-within:text-accent" />
                       <input
                         type="password"
                         required
                         placeholder="••••••••"
                         value={currentPassword}
                         onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2 rounded-xl border bg-black/20 focus:outline-none transition-all text-xs"
+                        className="w-full pl-10 pr-4 py-2 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-xs"
                         style={{ borderColor: 'var(--color-glass-panel-border)', color: 'var(--color-text-primary)' }}
                       />
                     </div>
@@ -300,32 +300,32 @@ export default function SettingsModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-semibold text-zinc-500 uppercase">New Password</label>
+                      <label className="text-[10px] font-semibold text-textMuted uppercase">New Password</label>
                       <div className="relative group">
-                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500 group-focus-within:text-purple-400" />
+                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-textMuted group-focus-within:text-accent" />
                         <input
                           type="password"
                           required
                           placeholder="••••••••"
                           value={newPassword}
                           onChange={(e) => setNewPassword(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2 rounded-xl border bg-black/20 focus:outline-none transition-all text-xs"
+                          className="w-full pl-10 pr-4 py-2 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-xs"
                           style={{ borderColor: 'var(--color-glass-panel-border)', color: 'var(--color-text-primary)' }}
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-semibold text-zinc-500 uppercase">Confirm Password</label>
+                      <label className="text-[10px] font-semibold text-textMuted uppercase">Confirm Password</label>
                       <div className="relative group">
-                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-500 group-focus-within:text-purple-400" />
+                        <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-textMuted group-focus-within:text-accent" />
                         <input
                           type="password"
                           required
                           placeholder="••••••••"
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2 rounded-xl border bg-black/20 focus:outline-none transition-all text-xs"
+                          className="w-full pl-10 pr-4 py-2 rounded-xl border-0 bg-black/40 focus:outline-none transition-all text-xs"
                           style={{ borderColor: 'var(--color-glass-panel-border)', color: 'var(--color-text-primary)' }}
                         />
                       </div>
@@ -335,7 +335,7 @@ export default function SettingsModal({
                   <button
                     type="submit"
                     disabled={loading || !currentPassword || !newPassword || !confirmPassword}
-                    className="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white transition-all bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 shadow-md active:scale-[0.98]"
+                    className="w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white transition-all bg-accent hover:bg-accent-light disabled:opacity-40 active:scale-[0.98]"
                   >
                     {loading ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : 'Change Account Password'}
                   </button>
@@ -346,16 +346,16 @@ export default function SettingsModal({
             {/* TAB PANEL 2: GITHUB INTEGRATION */}
             {activeTab === 'github' && (
               <div className="flex flex-col items-center justify-center text-center space-y-5">
-                <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-black/10 border"
+                <div className="w-16 h-16 rounded-2xl flex items-center justify-center bg-black/20 shadow-sm"
                      style={{ 
-                       borderColor: currentUser.has_github ? '#10b981' : 'var(--color-glass-panel-border)',
+                       borderColor: currentUser.has_github ? '#10b981' : 'transparent',
                        boxShadow: currentUser.has_github ? '0 0 15px rgba(16, 185, 129, 0.1)' : 'none'
                      }}>
                   <GithubIcon style={{ width: 32, height: 32, color: currentUser.has_github ? '#10b981' : 'var(--color-text-secondary)' }} />
                 </div>
                 
                 <div className="space-y-1">
-                  <h4 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>
+                  <h4 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)', fontFamily: 'inherit' }}>
                     GitHub Authorization Connection
                   </h4>
                   <p className="text-xs max-w-sm mx-auto" style={{ color: 'var(--color-text-secondary)' }}>
@@ -363,9 +363,9 @@ export default function SettingsModal({
                   </p>
                 </div>
 
-                <div className="glass-panel p-3.5 rounded-xl border flex items-center gap-3 text-xs w-full max-w-sm justify-center bg-black/5"
+                <div className="glass-panel p-3.5 rounded-xl flex items-center gap-3 text-xs w-full max-w-sm justify-center bg-black/10"
                      style={{ borderColor: 'var(--color-glass-panel-border)' }}>
-                  <div className={`w-2.5 h-2.5 rounded-full ${currentUser.has_github ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-500'}`} />
+                  <div className={`w-2.5 h-2.5 rounded-full ${currentUser.has_github ? 'bg-emerald-500 animate-pulse' : 'bg-textMuted'}`} />
                   <span className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>
                     {currentUser.has_github 
                       ? `Linked to GitHub profile @${currentUser.github_user_login || 'Linked'}` 
@@ -377,7 +377,7 @@ export default function SettingsModal({
                   <button
                     onClick={handleUnlinkGitHub}
                     disabled={loading}
-                    className="py-2.5 px-6 rounded-xl border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs flex items-center gap-2.5 transition active:scale-[0.98] disabled:opacity-50"
+                    className="py-2.5 px-6 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 font-bold text-xs flex items-center gap-2.5 transition active:scale-[0.98] disabled:opacity-50 shadow-sm"
                   >
                     <Unlink className="w-4 h-4" />
                     <span>Disconnect GitHub Profile</span>
@@ -386,8 +386,8 @@ export default function SettingsModal({
                   <button
                     onClick={handleLinkGitHub}
                     disabled={loading}
-                    className="py-2.5 px-6 rounded-xl font-bold text-xs text-white transition-all flex items-center gap-2.5 shadow-lg active:scale-[0.98] hover:shadow-purple-500/10"
-                    style={{ background: 'linear-gradient(135deg, var(--color-accent), var(--color-brand-accent))' }}
+                    className="py-2.5 px-6 rounded-xl font-bold text-xs text-white transition-all flex items-center gap-2.5 active:scale-[0.98]"
+                    style={{ background: 'var(--color-accent)' }}
                   >
                     <Link className="w-4 h-4" />
                     <span>Link GitHub Profile</span>
@@ -400,10 +400,10 @@ export default function SettingsModal({
             {activeTab === 'theme' && (
               <div className="flex flex-col items-center justify-center text-center space-y-6">
                 <div className="space-y-1">
-                  <h4 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>
+                  <h4 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)', fontFamily: 'inherit' }}>
                     Workspace Appearance
                   </h4>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-textSecondary">
                     Switch between deep focus dark styling or rich details light themes.
                   </p>
                 </div>
@@ -412,10 +412,10 @@ export default function SettingsModal({
                 <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
                   <button
                     onClick={() => setTheme('dark')}
-                    className={`p-4 rounded-xl border flex flex-col items-center gap-2.5 transition ${
+                    className={`p-4 rounded-xl flex flex-col items-center gap-2.5 transition ${
                       theme === 'dark'
-                        ? 'bg-purple-600/10 border-purple-500/30 text-purple-400 font-bold'
-                        : 'bg-black/10 border-transparent text-zinc-500 hover:text-zinc-300'
+                        ? 'bg-accent-dim border-accent/40 text-accent font-bold'
+                        : 'bg-black/10 border-transparent text-textMuted hover:text-textPrimary'
                     }`}
                   >
                     <Moon className="w-6 h-6" />
@@ -424,10 +424,10 @@ export default function SettingsModal({
 
                   <button
                     onClick={() => setTheme('light')}
-                    className={`p-4 rounded-xl border flex flex-col items-center gap-2.5 transition ${
+                    className={`p-4 rounded-xl flex flex-col items-center gap-2.5 transition ${
                       theme === 'light'
-                        ? 'bg-purple-600/10 border-purple-500/30 text-purple-400 font-bold'
-                        : 'bg-black/10 border-transparent text-zinc-500 hover:text-zinc-700'
+                        ? 'bg-accent-dim border-accent/40 text-accent font-bold'
+                        : 'bg-black/10 border-transparent text-textMuted hover:text-textMuted'
                     }`}
                   >
                     <Sun className="w-6 h-6" />

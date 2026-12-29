@@ -85,7 +85,7 @@ function renderInlineText(text: string, onOpenFile?: (path: string) => void) {
             <button
               key={index}
               type="button"
-              className="inline text-accent hover:underline font-mono text-[0.92em] font-semibold transition-all cursor-pointer bg-transparent border-0 p-0 align-baseline"
+              className="inline cursor-pointer border-0 bg-transparent p-0 align-baseline font-mono text-[0.88em] text-accent underline decoration-accent/40 underline-offset-2 transition hover:decoration-accent"
               onClick={() => onOpenFile(relativePath)}
               title={`Open ${relativePath}`}
             >
@@ -100,7 +100,7 @@ function renderInlineText(text: string, onOpenFile?: (path: string) => void) {
             href={linkUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-accent hover:underline font-medium inline-flex items-center gap-0.5"
+            className="inline-flex items-center gap-0.5 text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
           >
             {linkText}
             <ExternalLink size={10} className="shrink-0" />
@@ -111,7 +111,7 @@ function renderInlineText(text: string, onOpenFile?: (path: string) => void) {
 
     if (part.startsWith("`") && part.endsWith("`")) {
       return (
-        <code key={index} className="font-mono text-indigo-400 bg-transparent px-0.5 text-[0.92em]">
+        <code key={index} className="rounded-md border border-line bg-surface2 px-1.5 py-px font-mono text-[0.84em] text-accent-text">
           {part.slice(1, -1)}
         </code>
       );
@@ -119,7 +119,7 @@ function renderInlineText(text: string, onOpenFile?: (path: string) => void) {
 
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
-        <strong key={index} className="font-bold text-textPrimary">
+        <strong key={index} className="font-semibold text-ink">
           {part.slice(2, -2)}
         </strong>
       );
@@ -139,32 +139,33 @@ function CodeBlock({ content, language }: { content: string; language: string })
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-line/40 bg-zinc-950/80 text-zinc-100 my-4 shadow-lg shadow-black/20">
-      <div className="flex items-center justify-between border-b border-line/20 bg-brand-sidebar px-4 py-2 text-xs font-mono text-zinc-400">
-        <span className="flex items-center gap-1.5 lowercase">
-          <span className="w-2 h-2 rounded-full bg-accent/80 inline-block" />
-          {language}
+    <div className="my-4 overflow-hidden rounded-xl border border-line bg-brand-sidebar text-textPrimary">
+      <div className="flex items-center justify-between border-b border-line bg-surface2/50 px-3 py-1.5 text-[11px] text-textMuted">
+        <span className="flex items-center gap-2">
+          <FileCode2 size={13} />
+          <span className="font-medium lowercase text-textSecondary">{language}</span>
+          <span>· {content.split("\n").length} line{content.split("\n").length === 1 ? "" : "s"}</span>
         </span>
         <button
           type="button"
-          className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-zinc-400 hover:bg-line/20 hover:text-white transition duration-200"
+          className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-textMuted transition hover:bg-surface3 hover:text-ink"
           onClick={handleCopy}
           aria-label="Copy code"
         >
           {copied ? (
             <>
-              <Check size={13} className="text-emerald-400" />
-              <span className="text-emerald-400">Copied!</span>
+              <Check size={12} className="text-emerald-400" />
+              <span className="text-emerald-400">Copied</span>
             </>
           ) : (
             <>
-              <Copy size={13} />
+              <Copy size={12} />
               <span>Copy</span>
             </>
           )}
         </button>
       </div>
-      <pre className="max-h-96 overflow-auto p-4 text-[11px] leading-relaxed font-mono bg-black/40 text-zinc-200">
+      <pre className="max-h-96 overflow-auto px-4 py-3 font-mono text-[13px] leading-relaxed text-textPrimary">
         <code>{content}</code>
       </pre>
     </div>
@@ -182,7 +183,7 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
     const listKey = `list:${elements.length}`;
     if (currentListType === "ol") {
       elements.push(
-        <ol key={listKey} className="list-decimal pl-6 my-2.5 space-y-1 text-xs sm:text-sm text-textSecondary">
+        <ol key={listKey} className="my-3 list-decimal space-y-1.5 pl-6 text-[15px] text-ink/90 marker:font-mono marker:text-[0.85em] marker:text-accent-text">
           {currentListItems.map((item, idx) => (
             <li key={idx} style={{ marginLeft: `${item.indent * 8}px` }}>
               {renderInlineText(item.text, onOpenFile)}
@@ -192,7 +193,7 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
       );
     } else {
       elements.push(
-        <ul key={listKey} className="list-disc pl-6 my-2.5 space-y-1 text-xs sm:text-sm text-textSecondary">
+        <ul key={listKey} className="my-3 list-disc space-y-1.5 pl-6 text-[15px] text-ink/90 marker:text-accent/70">
           {currentListItems.map((item, idx) => (
             <li key={idx} style={{ marginLeft: `${item.indent * 8}px` }}>
               {renderInlineText(item.text, onOpenFile)}
@@ -214,6 +215,56 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
       continue;
     }
 
+    // Horizontal rule
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      flushList();
+      elements.push(<hr key={`hr:${elements.length}:${i}`} className="my-6 border-line" />);
+      continue;
+    }
+
+    // Table: a header row followed by a |---|---| separator row
+    const nextLine = lines[i + 1]?.trim() ?? "";
+    if (trimmed.startsWith("|") && /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/.test(nextLine)) {
+      flushList();
+      const splitRow = (row: string) =>
+        row.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+      const header = splitRow(trimmed);
+      const rows: string[][] = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].trim().startsWith("|")) {
+        rows.push(splitRow(lines[j]));
+        j++;
+      }
+      elements.push(
+        <div key={`t:${elements.length}:${i}`} className="my-4 overflow-x-auto rounded-xl border border-line">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="bg-surface2/60">
+              <tr>
+                {header.map((cell, idx) => (
+                  <th key={idx} className="border-b border-line-strong px-3 py-2 text-xs font-medium uppercase tracking-[0.05em] text-textMuted">
+                    {renderInlineText(cell, onOpenFile)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx} className="border-b border-line transition last:border-b-0 hover:bg-surface2/40">
+                  {header.map((_, cIdx) => (
+                    <td key={cIdx} className="px-3 py-2 align-top text-ink/90">
+                      {renderInlineText(row[cIdx] ?? "", onOpenFile)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+      i = j - 1;
+      continue;
+    }
+
     // Check headings
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
     if (headingMatch) {
@@ -223,19 +274,19 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
       const hKey = `h:${elements.length}:${i}`;
       if (level === 1) {
         elements.push(
-          <h1 key={hKey} className="text-xl sm:text-2xl font-bold text-textPrimary border-b border-line/20 pb-2 mt-4 mb-2">
+          <h1 key={hKey} className="mb-2 mt-7 text-lg font-semibold tracking-tight text-ink first:mt-0">
             {renderInlineText(title, onOpenFile)}
           </h1>
         );
       } else if (level === 2) {
         elements.push(
-          <h2 key={hKey} className="text-lg sm:text-xl font-bold text-textPrimary mt-4 mb-2">
+          <h2 key={hKey} className="mb-2 mt-7 border-b border-line pb-1.5 text-base font-semibold text-ink first:mt-0">
             {renderInlineText(title, onOpenFile)}
           </h2>
         );
       } else {
         elements.push(
-          <h3 key={hKey} className="text-xs sm:text-sm font-semibold text-textPrimary mt-3 mb-1.5">
+          <h3 key={hKey} className="mb-1.5 mt-5 text-[15px] font-semibold text-ink first:mt-0">
             {renderInlineText(title, onOpenFile)}
           </h3>
         );
@@ -248,7 +299,7 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
       flushList();
       const quoteText = line.substring(line.indexOf(">") + 1).trim();
       elements.push(
-        <blockquote key={`q:${elements.length}:${i}`} className="border-l-4 border-accent/40 bg-panel/30 pl-4 py-2 my-2 rounded-r-lg text-xs sm:text-sm italic text-textSecondary">
+        <blockquote key={`q:${elements.length}:${i}`} className="my-3 rounded-r-lg border-l-2 border-accent/60 bg-surface2/50 py-2 pl-4 pr-3 text-textSecondary">
           {renderInlineText(quoteText, onOpenFile)}
         </blockquote>
       );
@@ -278,7 +329,7 @@ function renderMarkdownBlock(markdown: string, onOpenFile?: (path: string) => vo
     // Default: paragraph line
     flushList();
     elements.push(
-      <p key={`p:${elements.length}:${i}`} className="text-xs sm:text-sm leading-relaxed text-textSecondary whitespace-pre-wrap my-1.5">
+      <p key={`p:${elements.length}:${i}`} className="my-2.5 whitespace-pre-wrap text-[15px] leading-relaxed text-ink/90">
         {renderInlineText(line, onOpenFile)}
       </p>
     );

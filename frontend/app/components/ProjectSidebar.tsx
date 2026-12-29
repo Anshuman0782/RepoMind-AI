@@ -1,8 +1,25 @@
 "use client";
 
-import { FormEvent } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { ChatSession, Project, User, GitHubRepo } from "@/lib/api";
-import { X, FolderPlus, Layers, Trash2, Plus, MessageSquare, Edit2, RotateCw } from "lucide-react";
+import { CollectedUpload, collectUploadItems, formatBytes } from "@/lib/upload";
+import {
+  X,
+  Plus,
+  MessageSquare,
+  Pencil,
+  RotateCw,
+  Trash2,
+  Search,
+  ChevronDown,
+  GitBranch,
+  Check,
+  FolderOpen,
+  FileUp,
+  RefreshCw,
+  Upload,
+  HardDrive,
+} from "lucide-react";
 
 type ProjectSidebarProps = {
   filteredProjects: Project[];
@@ -22,6 +39,10 @@ type ProjectSidebarProps = {
   onCreateChat: () => void;
   onDeleteProject: (projectId: string) => void;
   onReindexProject: (projectId: string) => void;
+  onSyncProject: (projectId: string) => void;
+  onImportLocal: (name: string, upload: CollectedUpload) => Promise<boolean>;
+  onReuploadProject: (projectId: string, upload: CollectedUpload) => void;
+  updatesByProject?: Record<string, boolean>;
   onDeleteChat: (chatId: string) => void;
   onRenameChat: (event: FormEvent<HTMLFormElement>, chatId: string) => void;
   onSelectProject: (project: Project) => void;
@@ -39,6 +60,32 @@ type ProjectSidebarProps = {
   onCloseMobile?: () => void;
   collapsed?: boolean;
 };
+
+function statusStyle(status: string) {
+  if (status === "indexed") return { dot: "bg-emerald-400", text: "text-emerald-400", label: "Indexed" };
+  if (status.includes("failed") || status.includes("interrupted"))
+    return { dot: "bg-rose-400", text: "text-rose-400", label: status.replace("_", " ") };
+  return { dot: "bg-amber-400 animate-pulse", text: "text-amber-400", label: status.replace("_", " ") };
+}
+
+function shortRepo(url: string) {
+  if (url.startsWith("local://")) return "Uploaded from this computer";
+  return url.replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "");
+}
+
+function statusLabel(project: Project, fallback: string) {
+  const progress = project.index_progress;
+  if ((project.status === "indexing" || project.status === "importing") && progress && progress.total > 0) {
+    return `${project.status === "importing" ? "Importing" : "Indexing"} ${Math.round((progress.done / progress.total) * 100)}%`;
+  }
+  return fallback;
+}
+
+/** Lets an <input type="file"> pick whole folders (not in React's typings). */
+function folderPicker(element: HTMLInputElement | null) {
+  element?.setAttribute("webkitdirectory", "");
+  element?.setAttribute("directory", "");
+}
 
 export function ProjectSidebar({
   filteredProjects,
@@ -58,6 +105,10 @@ export function ProjectSidebar({
   onCreateChat,
   onDeleteProject,
   onReindexProject,
+  onSyncProject,
+  onImportLocal,
+  onReuploadProject,
+  updatesByProject = {},
   onDeleteChat,
   onRenameChat,
   onSelectProject,
@@ -74,340 +125,482 @@ export function ProjectSidebar({
   onCloseMobile,
   collapsed = false,
 }: ProjectSidebarProps) {
+  // The import form starts open only when there is nothing to show yet.
+  const [importOpen, setImportOpen] = useState(false);
+  const showImport = importOpen || (!loadingProjects && filteredProjects.length === 0 && !projectSearch);
+  const [importMode, setImportMode] = useState<"github" | "local">("github");
+  const [localName, setLocalName] = useState("");
+  const [localUpload, setLocalUpload] = useState<CollectedUpload | null>(null);
+  const [reuploadProjectId, setReuploadProjectId] = useState("");
+  const reuploadInputRef = useRef<HTMLInputElement>(null);
+
+  function pickLocal(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const collected = collectUploadItems(files);
+    setLocalUpload(collected);
+    if (!localName.trim() && collected.rootName) setLocalName(collected.rootName);
+  }
+
+  async function submitLocal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!localUpload || localUpload.items.length === 0) return;
+    const started = await onImportLocal(localName.trim() || localUpload.rootName || "Local project", localUpload);
+    if (started) {
+      setLocalUpload(null);
+      setLocalName("");
+    }
+  }
+
   return (
     <>
-      {/* Mobile Overlay background */}
+      {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity duration-300"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
           onClick={onCloseMobile}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[320px] sm:w-[360px] flex-col border-r border-line/30 bg-brand-sidebar p-5 lg:static lg:flex lg:h-full lg:max-h-full lg:min-h-0 overflow-hidden transition-all duration-300 ease-in-out ${
-          mobileOpen 
-            ? "translate-x-0" 
+        className={`fixed inset-y-0 left-0 z-50 flex w-[300px] flex-col overflow-hidden border-r border-line bg-brand-sidebar transition-all duration-300 ease-in-out lg:static lg:h-full lg:max-h-full lg:min-h-0 ${
+          mobileOpen
+            ? "translate-x-0"
             : collapsed
-            ? "-translate-x-full lg:-translate-x-full lg:w-0 lg:p-0 lg:border-r-0"
+            ? "-translate-x-full lg:w-0 lg:border-r-0"
             : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        {/* Brand Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.jpg"
-              alt="RepoMind Logo"
-              className="h-10 w-10 rounded-xl border border-line/30 object-cover shadow-lg shadow-accent/15"
-            />
-            <div>
-              <h1 className="bg-gradient-to-r from-ink via-indigo-500 to-accent bg-clip-text text-xl font-bold tracking-tight text-transparent">
-                RepoMind AI
-              </h1>
-              <span className="text-[10px] uppercase font-semibold text-accent/80 tracking-widest">
-                Coding Agent
-              </span>
+        {/* Brand */}
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
+          <div className="flex items-center gap-2.5">
+            <img src="/logo.jpg" alt="RepoMind logo" className="h-8 w-8 rounded-lg object-cover" />
+            <div className="leading-tight">
+              <h1 className="text-[15px] font-semibold text-ink">RepoMind AI</h1>
+              <p className="text-[11px] text-textMuted">Repo-aware coding agent</p>
             </div>
           </div>
           {onCloseMobile && (
             <button
               type="button"
-              className="rounded-lg p-1 text-textSecondary hover:bg-line/20 hover:text-ink lg:hidden"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-textSecondary hover:bg-surface2 hover:text-ink lg:hidden"
               onClick={onCloseMobile}
+              title="Close sidebar"
             >
               <X size={16} />
             </button>
           )}
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-          Index public Git repos & chat with safe, approval-gated editing agents.
-        </p>
-
-        {/* Project Import Form */}
-        <form
-          className="mt-6 space-y-2.5 rounded-xl border border-line/20 bg-panel/30 p-3"
-          onSubmit={onCreateProject}
-        >
-          <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5 px-1">
-            <FolderPlus size={11} className="text-accent" />
-            Import Repository
-          </span>
-          {currentUser?.has_github && githubRepos && githubRepos.length > 0 ? (
-            <div className="space-y-1.5">
-              <label className="text-[9px] font-bold text-zinc-400 uppercase tracking-wider px-1">
-                Select from GitHub Repositories
-              </label>
-              <select
-                className="w-full rounded-lg border border-line/50 bg-brand-bg px-3 py-2 text-xs text-ink outline-none focus:border-accent transition-all cursor-pointer"
-                onChange={(event) => {
-                  const selectedVal = event.target.value;
-                  if (selectedVal) {
-                    const selectedRepo = githubRepos.find(r => r.clone_url === selectedVal);
-                    if (selectedRepo) {
-                      setRepoUrl(selectedRepo.clone_url);
-                      setName(selectedRepo.name);
-                    }
-                  } else {
-                    setRepoUrl("");
-                    setName("");
-                  }
-                }}
-                defaultValue=""
-              >
-                <option value="" style={{ background: 'var(--color-brand-bg)' }}>-- Select a GitHub Repo --</option>
-                {githubRepos.map((repo) => (
-                  <option 
-                    key={repo.clone_url} 
-                    value={repo.clone_url}
-                    style={{ background: 'var(--color-brand-bg)' }}
-                  >
-                    {repo.full_name} {repo.private ? "🔒" : "🌐"}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : loadingGithubRepos ? (
-            <div className="flex items-center justify-center py-2 text-xs text-zinc-500 gap-1.5 animate-pulse">
-              <RotateCw size={11} className="animate-spin" />
-              <span>Loading your repositories...</span>
-            </div>
-          ) : null}
-          <input
-            className="w-full rounded-lg border border-line/50 bg-brand-bg px-3 py-2 text-xs text-ink placeholder-zinc-500 outline-none focus:border-accent transition-all"
-            placeholder="Project display name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-          />
-          <input
-            className="w-full rounded-lg border border-line/50 bg-brand-bg px-3 py-2 text-xs text-ink placeholder-zinc-500 outline-none focus:border-accent transition-all"
-            placeholder="https://github.com/owner/repo"
-            value={repoUrl}
-            onChange={(event) => setRepoUrl(event.target.value)}
-            required
-          />
+        {/* Import repository */}
+        <div className="shrink-0 border-b border-line p-3">
           <button
-            className="w-full rounded-lg bg-accent py-2 text-xs font-bold text-white shadow-md shadow-accent/10 hover:bg-accent/90 transition-all disabled:opacity-50"
-            disabled={busy}
+            type="button"
+            className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+              showImport ? "text-ink" : "bg-accent text-white hover:bg-accent-light"
+            }`}
+            onClick={() => setImportOpen(!showImport)}
+            aria-expanded={showImport}
           >
-            {pendingAction === "import" ? "Importing Clone..." : "Clone & Index Repo"}
+            <span className="flex items-center gap-2">
+              <Plus size={16} />
+              Import project
+            </span>
+            <ChevronDown size={15} className={`transition-transform ${showImport ? "rotate-180" : ""}`} />
           </button>
-        </form>
 
-        {/* Projects Section */}
-        <div className="mt-6 flex flex-1 flex-col min-h-0">
-          <div className="flex items-center justify-between border-b border-line/10 pb-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-              <Layers size={12} className="text-accent" />
-              Workspace Projects
-            </h2>
+          {showImport && (
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-surface2 p-1 text-xs font-medium">
+              {(["github", "local"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setImportMode(mode)}
+                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 transition ${
+                    importMode === mode ? "bg-panel text-ink shadow-sm" : "text-textSecondary hover:text-ink"
+                  }`}
+                  aria-pressed={importMode === mode}
+                >
+                  {mode === "github" ? <GitBranch size={13} /> : <HardDrive size={13} />}
+                  {mode === "github" ? "GitHub" : "From computer"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {showImport && importMode === "local" && (
+            <form className="mt-3 space-y-3 px-1 pb-1" onSubmit={submitLocal}>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed border-line-strong px-2 py-3 text-center text-xs text-textSecondary transition hover:border-accent hover:text-ink">
+                  <FolderOpen size={18} className="text-accent-text" />
+                  Choose folder
+                  <input
+                    ref={folderPicker}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(event) => {
+                      pickLocal(event.target.files);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+                <label className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed border-line-strong px-2 py-3 text-center text-xs text-textSecondary transition hover:border-accent hover:text-ink">
+                  <FileUp size={18} className="text-accent-text" />
+                  Files or .zip
+                  <input
+                    type="file"
+                    multiple
+                    className="hidden"
+                    onChange={(event) => {
+                      pickLocal(event.target.files);
+                      event.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+
+              {localUpload ? (
+                <div className="rounded-lg bg-surface2 px-3 py-2 text-xs text-textSecondary">
+                  <span className="font-medium text-ink">
+                    {localUpload.items.length.toLocaleString()} file{localUpload.items.length === 1 ? "" : "s"}
+                  </span>{" "}
+                  · {formatBytes(localUpload.totalBytes)}
+                  {localUpload.skipped > 0 ? (
+                    <span className="block text-textMuted">
+                      {localUpload.skipped.toLocaleString()} skipped (node_modules, build output, binaries, files over 5 MB)
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-xs text-textMuted">
+                  Pick a code folder, some files, or a .zip. Dependency and build folders are skipped automatically.
+                </p>
+              )}
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-textSecondary">Display name</span>
+                <input
+                  className="w-full rounded-lg px-3 py-2 text-sm"
+                  placeholder="My project"
+                  value={localName}
+                  onChange={(event) => setLocalName(event.target.value)}
+                />
+              </label>
+              <button
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent py-2 text-sm font-semibold text-white transition hover:bg-accent-light disabled:opacity-50"
+                disabled={busy || !localUpload || localUpload.items.length === 0}
+              >
+                {pendingAction === "import-local" ? (
+                  <>
+                    <RotateCw size={14} className="animate-spin" /> Uploading…
+                  </>
+                ) : (
+                  <>
+                    <Upload size={14} /> Upload & index
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {showImport && importMode === "github" && (
+            <form className="mt-3 space-y-3 px-1 pb-1" onSubmit={onCreateProject}>
+              {currentUser?.has_github && githubRepos && githubRepos.length > 0 ? (
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-textSecondary">From your GitHub</span>
+                  <select
+                    className="w-full cursor-pointer rounded-lg px-3 py-2 text-sm"
+                    onChange={(event) => {
+                      const selectedVal = event.target.value;
+                      const selectedRepo = githubRepos.find((r) => r.clone_url === selectedVal);
+                      if (selectedRepo) {
+                        setRepoUrl(selectedRepo.clone_url);
+                        setName(selectedRepo.name);
+                      } else {
+                        setRepoUrl("");
+                        setName("");
+                      }
+                    }}
+                    defaultValue=""
+                  >
+                    <option value="">Choose a repository…</option>
+                    {githubRepos.map((repo) => (
+                      <option key={repo.clone_url} value={repo.clone_url}>
+                        {repo.full_name}
+                        {repo.private ? " (private)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : loadingGithubRepos ? (
+                <div className="flex items-center gap-2 text-xs text-textMuted">
+                  <RotateCw size={12} className="animate-spin" />
+                  Loading your repositories…
+                </div>
+              ) : null}
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-textSecondary">Repository URL</span>
+                <input
+                  className="w-full rounded-lg px-3 py-2 text-sm"
+                  placeholder="https://github.com/owner/repo"
+                  value={repoUrl}
+                  onChange={(event) => setRepoUrl(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-textSecondary">Display name</span>
+                <input
+                  className="w-full rounded-lg px-3 py-2 text-sm"
+                  placeholder="My project"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  required
+                />
+              </label>
+              <button
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent py-2 text-sm font-semibold text-white transition hover:bg-accent-light disabled:opacity-50"
+                disabled={busy}
+              >
+                {pendingAction === "import" ? (
+                  <>
+                    <RotateCw size={14} className="animate-spin" /> Cloning & indexing…
+                  </>
+                ) : (
+                  "Clone & index"
+                )}
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Projects */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-center justify-between px-4 pb-2 pt-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-textMuted">Projects</h2>
             {filteredProjects.length > 0 && (
-              <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">
+              <span className="rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-medium text-textSecondary">
                 {filteredProjects.length}
               </span>
             )}
           </div>
 
-          <input
-            className="mt-3 w-full rounded-lg border border-line/50 bg-brand-bg px-3 py-2 text-xs text-ink placeholder-zinc-500 outline-none focus:border-accent transition-all"
-            placeholder="🔍 Filter projects..."
-            value={projectSearch}
-            onChange={(event) => setProjectSearch(event.target.value)}
-          />
+          <div className="relative px-3">
+            <Search size={14} className="pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-textMuted" />
+            <input
+              className="w-full rounded-lg py-1.5 pl-8 pr-3 text-sm"
+              placeholder="Filter projects"
+              value={projectSearch}
+              onChange={(event) => setProjectSearch(event.target.value)}
+            />
+          </div>
 
-          <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-1">
+          <div className="mt-3 flex-1 space-y-1 overflow-y-auto px-2 pb-4">
             {loadingProjects ? (
-              <div className="space-y-2">
-                <div className="h-16 animate-pulse rounded-lg bg-zinc-800/40" />
-                <div className="h-16 animate-pulse rounded-lg bg-zinc-800/40" />
+              <div className="space-y-2 px-1">
+                <div className="h-14 animate-pulse rounded-lg bg-surface2" />
+                <div className="h-14 animate-pulse rounded-lg bg-surface2" />
               </div>
             ) : null}
 
             {filteredProjects.map((project) => {
               const isSelected = selectedProjectId === project.id;
+              const status = statusStyle(project.status);
+              const isBusyProject = project.status === "importing" || project.status === "indexing";
+              const isLocal = project.source === "local";
+              const hasUpdates = Boolean(updatesByProject[project.id]) && !isBusyProject;
+              const chats = chatsByProject[project.id] ?? [];
               return (
-                <div key={project.id} className="space-y-1.5">
-                  {/* Project Card */}
+                <div key={project.id}>
+                  {/* Project row */}
                   <div
-                    className={`group/project relative rounded-lg border p-3 text-xs transition-all duration-200 ${
-                      isSelected
-                        ? "border-accent bg-accent-dim shadow-lg shadow-accent/5"
-                        : "border-line/30 bg-panel/35 hover:border-line hover:bg-line/20"
+                    className={`group/project relative rounded-lg transition ${
+                      isSelected ? "bg-surface2" : "hover:bg-surface2/60"
                     }`}
                   >
+                    {isSelected && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-accent" />}
                     <button
                       type="button"
-                      className="min-w-0 w-full pr-16 text-left"
+                      className="w-full min-w-0 px-3 py-2.5 pr-24 text-left"
                       onClick={() => {
                         onSelectProject(project);
                         if (onCloseMobile) onCloseMobile();
                       }}
                     >
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold text-ink group-hover/project:text-accent transition">
-                          {project.name}
-                        </span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[9px] uppercase font-bold tracking-wider ${
-                            project.status === "indexed"
-                              ? "bg-emerald-dim text-emerald-400 border border-emerald-800/20"
-                              : project.status.includes("failed")
-                              ? "bg-rose-dim text-rose-450 border border-rose-800/20"
-                              : "bg-amber-dim text-amber-500 border border-amber-800/20 animate-pulse"
-                          }`}
-                        >
-                          {project.status}
-                        </span>
+                      <div className="flex items-center gap-2">
+                        {isLocal ? (
+                          <HardDrive size={14} className={`shrink-0 ${isSelected ? "text-accent" : "text-textMuted"}`} />
+                        ) : (
+                          <GitBranch size={14} className={`shrink-0 ${isSelected ? "text-accent" : "text-textMuted"}`} />
+                        )}
+                        <span className="truncate text-sm font-medium text-ink">{project.name}</span>
+                        {hasUpdates ? (
+                          <span
+                            className="ml-auto h-2 w-2 shrink-0 rounded-full bg-accent"
+                            title="New commits on GitHub"
+                          />
+                        ) : null}
                       </div>
-                      <div className="mt-2 flex items-center justify-between gap-1 text-[10px] text-zinc-400">
-                        <span className="truncate max-w-[140px] text-zinc-500">{project.repo_url}</span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider ${
-                            currentUser?.has_github || (
-                              project.access_mode === "write_enabled" &&
-                              project.github_permissions?.push
-                            )
-                              ? "bg-emerald-900/20 text-emerald-400"
-                              : "bg-amber-900/20 text-amber-400"
-                          }`}
-                        >
-                          {currentUser?.has_github || (
-                            project.access_mode === "write_enabled" &&
-                            project.github_permissions?.push
-                          )
-                            ? "Editable"
-                            : "Read-only"}
+                      <div className="mt-1 flex items-center gap-2 pl-[22px] text-xs">
+                        <span className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap capitalize ${status.text}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                          {statusLabel(project, status.label)}
                         </span>
+                        <span className="truncate text-textMuted">{shortRepo(project.repo_url)}</span>
                       </div>
                     </button>
 
-                    {/* Action hover buttons */}
-                    <div className="absolute right-2 top-2 flex items-center gap-1 opacity-100 lg:opacity-0 lg:group-hover/project:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {/* Row actions */}
+                    <div className="absolute right-2 top-2 flex items-center gap-0.5 opacity-100 transition-opacity focus-within:opacity-100 lg:opacity-0 lg:group-hover/project:opacity-100">
+                      {isLocal ? (
+                        <button
+                          type="button"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-textSecondary transition hover:bg-surface3 hover:text-ink disabled:opacity-40"
+                          onClick={() => {
+                            setReuploadProjectId(project.id);
+                            reuploadInputRef.current?.click();
+                          }}
+                          disabled={busy || isBusyProject}
+                          title="Upload a newer copy of the folder"
+                        >
+                          <Upload size={13} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-surface3 hover:text-ink disabled:opacity-40 ${
+                            hasUpdates ? "text-accent-text" : "text-textSecondary"
+                          }`}
+                          onClick={() => onSyncProject(project.id)}
+                          disabled={busy || isBusyProject}
+                          title={hasUpdates ? "New commits on GitHub: sync now" : "Sync with GitHub"}
+                        >
+                          <RefreshCw size={13} className={pendingAction === "sync" && isSelected ? "animate-spin" : ""} />
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="rounded bg-panel/50 border border-line/45 p-1.5 text-textSecondary hover:bg-accent hover:text-white transition disabled:opacity-40"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-textSecondary transition hover:bg-surface3 hover:text-ink disabled:opacity-40"
                         onClick={() => onReindexProject(project.id)}
-                        disabled={
-                          busy || project.status === "importing" || project.status === "indexing"
-                        }
-                        title="Reindex collection"
+                        disabled={busy || isBusyProject}
+                        title="Re-index from scratch"
                       >
-                        <RotateCw size={11} className={pendingAction === "reindex-project" ? "animate-spin text-white" : ""} />
+                        <RotateCw size={13} className={pendingAction === "reindex-project" ? "animate-spin" : ""} />
                       </button>
                       <button
                         type="button"
-                        className="rounded bg-red-950/10 border border-red-900/30 p-1.5 text-red-400 hover:bg-red-600 hover:text-white transition disabled:opacity-40"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-textSecondary transition hover:bg-rose-dim hover:text-rose-400 disabled:opacity-40"
                         onClick={() => onDeleteProject(project.id)}
                         disabled={busy}
-                        title="Delete project data"
+                        title="Delete project"
                       >
-                        <Trash2 size={11} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   </div>
 
-                  {/* Project Chats List (Only if Selected) */}
+                  {/* Chats of the selected project */}
                   {isSelected && (
-                    <div className="space-y-1 pl-2 sm:pl-3 border-l border-line/20 py-1">
+                    <div className="mb-2 ml-[22px] mt-1 space-y-0.5 border-l border-line pl-2">
                       <button
                         type="button"
-                        className="w-full rounded-lg border border-dashed border-line/30 px-3 py-2 text-left text-xs font-semibold text-accent hover:border-accent hover:bg-accent/5 transition-all disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-accent transition hover:bg-accent-dim disabled:opacity-50"
                         onClick={onCreateChat}
                         disabled={busy}
                       >
-                        <Plus size={13} />
-                        <span>{pendingAction === "new-chat" ? "Creating Chat..." : "New Chat Thread"}</span>
+                        <Plus size={14} />
+                        {pendingAction === "new-chat" ? "Creating chat…" : "New chat"}
                       </button>
 
                       {isLoadingChats ? (
-                        <div className="px-3 py-2 text-xs text-zinc-500 animate-pulse">
-                          Loading chats...
-                        </div>
+                        <div className="px-2 py-1.5 text-xs text-textMuted">Loading chats…</div>
                       ) : null}
 
-                      {!isLoadingChats && (chatsByProject[project.id] ?? []).length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-zinc-500 italic">
-                          No active threads yet.
-                        </div>
+                      {!isLoadingChats && chats.length === 0 ? (
+                        <div className="px-2 py-1.5 text-xs text-textMuted">No chats yet.</div>
                       ) : null}
 
-                      {(chatsByProject[project.id] ?? []).map((chat) => (
-                        <div
-                          key={chat.id}
-                          className="group flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-line/10 transition"
-                        >
-                          {editingChatId === chat.id ? (
-                            <form
-                              className="flex min-w-0 flex-1 items-center gap-1 py-0.5"
-                              onSubmit={(event) => onRenameChat(event, chat.id)}
-                            >
-                              <input
-                                className="min-w-0 flex-1 rounded border border-line/60 bg-brand-bg px-2 py-1 text-xs text-ink outline-none focus:border-accent"
-                                value={editingTitle}
-                                onChange={(event) => setEditingTitle(event.target.value)}
-                                autoFocus
-                              />
-                              <button
-                                type="submit"
-                                className="rounded bg-accent px-2 py-1 text-[10px] font-semibold text-white hover:bg-accent-light"
-                                disabled={busy}
+                      {chats.map((chat) => {
+                        const isActiveChat = selectedChatId === chat.id;
+                        return (
+                          <div
+                            key={chat.id}
+                            className={`group flex items-center gap-0.5 rounded-md transition ${
+                              isActiveChat ? "bg-accent-dim" : "hover:bg-surface2"
+                            }`}
+                          >
+                            {editingChatId === chat.id ? (
+                              <form
+                                className="flex min-w-0 flex-1 items-center gap-1 p-1"
+                                onSubmit={(event) => onRenameChat(event, chat.id)}
                               >
-                                {pendingAction === "rename" ? "..." : "Save"}
-                              </button>
-                              <button
-                                type="button"
-                                className="rounded bg-zinc-800 px-2 py-1 text-[10px] font-medium text-zinc-400 hover:text-white"
-                                onClick={() => {
-                                  setEditingChatId("");
-                                  setEditingTitle("");
-                                }}
-                              >
-                                Cancel
-                              </button>
-                            </form>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                className={`min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 text-left text-xs transition flex items-center gap-1.5 ${
-                                  selectedChatId === chat.id
-                                    ? "bg-accent-dim text-accent font-semibold border border-accent/20"
-                                    : "text-textSecondary hover:text-ink"
-                                }`}
-                                onClick={() => {
-                                  onSelectChat(chat.id);
-                                  if (onCloseMobile) onCloseMobile();
-                                }}
-                              >
-                                <MessageSquare size={12} className={selectedChatId === chat.id ? "text-accent" : "text-zinc-500"} />
-                                <span>{chat.title}</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="rounded p-1 text-textSecondary opacity-100 lg:opacity-0 lg:group-hover:opacity-100 hover:bg-line/20 hover:text-ink transition"
-                                onClick={() => {
-                                  setEditingChatId(chat.id);
-                                  setEditingTitle(chat.title);
-                                }}
-                                title="Rename chat"
-                              >
-                                <Edit2 size={11} />
-                              </button>
-                              <button
-                                type="button"
-                                className="rounded p-1 text-red-400 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 hover:bg-rose-dim hover:text-red-600 transition"
-                                onClick={() => onDeleteChat(chat.id)}
-                                title="Delete chat"
-                                disabled={busy}
-                              >
-                                <X size={11} />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      ))}
+                                <input
+                                  className="min-w-0 flex-1 rounded-md px-2 py-1 text-sm"
+                                  value={editingTitle}
+                                  onChange={(event) => setEditingTitle(event.target.value)}
+                                  autoFocus
+                                />
+                                <button
+                                  type="submit"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white hover:bg-accent-light"
+                                  disabled={busy}
+                                  title="Save"
+                                >
+                                  <Check size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-textSecondary hover:bg-surface3 hover:text-ink"
+                                  onClick={() => {
+                                    setEditingChatId("");
+                                    setEditingTitle("");
+                                  }}
+                                  title="Cancel"
+                                >
+                                  <X size={13} />
+                                </button>
+                              </form>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={`flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-sm ${
+                                    isActiveChat ? "font-medium text-ink" : "text-textSecondary hover:text-ink"
+                                  }`}
+                                  onClick={() => {
+                                    onSelectChat(chat.id);
+                                    if (onCloseMobile) onCloseMobile();
+                                  }}
+                                >
+                                  <MessageSquare size={13} className={`shrink-0 ${isActiveChat ? "text-accent" : "text-textMuted"}`} />
+                                  <span className="truncate">{chat.title}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-textMuted opacity-100 transition hover:bg-surface3 hover:text-ink lg:opacity-0 lg:group-hover:opacity-100"
+                                  onClick={() => {
+                                    setEditingChatId(chat.id);
+                                    setEditingTitle(chat.title);
+                                  }}
+                                  title="Rename chat"
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mr-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-textMuted opacity-100 transition hover:bg-rose-dim hover:text-rose-400 lg:opacity-0 lg:group-hover:opacity-100"
+                                  onClick={() => onDeleteChat(chat.id)}
+                                  title="Delete chat"
+                                  disabled={busy}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -415,14 +608,37 @@ export function ProjectSidebar({
             })}
 
             {!loadingProjects && filteredProjects.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-line/20 px-3 py-6 text-center text-xs text-zinc-500">
-                No indexed workspaces found.
-              </p>
+              <div className="mx-1 rounded-lg border border-dashed border-line px-4 py-6 text-center">
+                <p className="text-sm font-medium text-textSecondary">
+                  {projectSearch ? "No matching projects" : "No projects yet"}
+                </p>
+                <p className="mt-1 text-xs text-textMuted">
+                  {projectSearch ? "Try a different filter." : "Import a GitHub repository or a folder from your computer above."}
+                </p>
+              </div>
             ) : null}
           </div>
+
+          {/* Shared picker for re-uploading a local project */}
+          <input
+            ref={(element) => {
+              reuploadInputRef.current = element;
+              folderPicker(element);
+            }}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0 && reuploadProjectId) {
+                onReuploadProject(reuploadProjectId, collectUploadItems(files));
+              }
+              event.target.value = "";
+              setReuploadProjectId("");
+            }}
+          />
         </div>
       </aside>
     </>
   );
 }
-

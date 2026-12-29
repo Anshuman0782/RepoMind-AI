@@ -9,3 +9,4 @@
 [2026-05-31T13:19:12.860484+00:00] OTP: 187403 for emni46702@gmail.com - Reset Link: http://localhost:3000/reset-password?email=emni46702@gmail.com&otp=187403 - SMTP Sent: False
 [2026-05-31T13:25:48.222030+00:00] OTP: 037939 for emni46702@gmail.com - Reset Link: http://localhost:3000/reset-password?email=emni46702@gmail.com&otp=037939 - SMTP Sent: True
 [2026-06-05T07:10:42.970783+00:00] OTP: 648068 for emni46702@gmail.com - Reset Link: http://localhost:3000/reset-password?email=emni46702@gmail.com&otp=648068 - SMTP Sent: True
+[2026-12-25T11:17:38.021392+00:00] OTP: 106564 for anshumansarkar600@gmail.com - Reset Link: http://localhost:3000/reset-password?email=anshumansarkar600@gmail.com&otp=106564 - SMTP Sent: True

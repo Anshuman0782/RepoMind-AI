@@ -230,6 +230,20 @@ def detect_message_language(message: str) -> str:
         return "bn"
     if re_search(r"[\u0900-\u097f]", message):
         return "hi"
+    if re_search(r"[\u0a80-\u0aff]", message):
+        return "gu"
+    if re_search(r"[\u0b80-\u0bff]", message):
+        return "ta"
+    if re_search(r"[\u0c00-\u0c7f]", message):
+        return "te"
+    if re_search(r"[\u0600-\u06ff]", message):
+        return "ar"
+    if re_search(r"[\u4e00-\u9fff]", message):
+        return "zh"
+    if re_search(r"[\u3040-\u30ff]", message):
+        return "ja"
+    if re_search(r"[\uac00-\ud7af]", message):
+        return "ko"
     return "auto"
 
 

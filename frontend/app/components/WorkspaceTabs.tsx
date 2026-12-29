@@ -1,17 +1,18 @@
 "use client";
 
 import { WorkspaceMode } from "../types";
-import { MessageSquare, FolderOpen, Network, Compass, ClipboardList, FileCode2, Eye, GitCommit } from "lucide-react";
+import { MessageSquare, FolderOpen, Network, Compass, ClipboardList, FileCode2, Eye, GitCommit, ShieldCheck } from "lucide-react";
 
-const TABS: { mode: WorkspaceMode; label: string; icon: any }[] = [
-  { mode: "chat", label: "Chat", icon: MessageSquare },
-  { mode: "files", label: "Files", icon: FolderOpen },
-  { mode: "architecture", label: "Map", icon: Network },
-  { mode: "navigator", label: "Navigator", icon: Compass },
-  { mode: "planner", label: "Planner", icon: ClipboardList },
-  { mode: "editor", label: "Editor", icon: FileCode2 },
-  { mode: "review", label: "Review", icon: Eye },
-  { mode: "commit", label: "Commit", icon: GitCommit },
+const TABS: { mode: WorkspaceMode; label: string; icon: any; hint: string }[] = [
+  { mode: "chat", label: "Chat", icon: MessageSquare, hint: "Ask questions about the code" },
+  { mode: "files", label: "Files", icon: FolderOpen, hint: "Browse and search files" },
+  { mode: "architecture", label: "Map", icon: Network, hint: "Visual map of the project" },
+  { mode: "navigator", label: "Navigator", icon: Compass, hint: "Investigate bugs and flows" },
+  { mode: "planner", label: "Planner", icon: ClipboardList, hint: "Plan multi-file changes" },
+  { mode: "editor", label: "Editor", icon: FileCode2, hint: "Edit files with a diff preview" },
+  { mode: "review", label: "Review", icon: Eye, hint: "AI code review" },
+  { mode: "security", label: "Security", icon: ShieldCheck, hint: "Vulnerabilities, secrets and risky dependencies" },
+  { mode: "commit", label: "Commit", icon: GitCommit, hint: "Draft and push commits" },
 ];
 
 type WorkspaceTabsProps = {
@@ -22,7 +23,10 @@ type WorkspaceTabsProps = {
 
 export function WorkspaceTabs({ workspaceMode, selectedProjectId, setWorkspaceMode }: WorkspaceTabsProps) {
   return (
-    <div className="mt-4 flex w-full gap-1 overflow-x-auto rounded-xl border border-line/40 bg-brand-sidebar/50 p-1.5 text-sm md:grid md:grid-cols-8 md:overflow-x-visible backdrop-blur-md scrollbar-none">
+    <nav
+      className="scrollbar-none flex w-full items-stretch gap-1 overflow-x-auto px-3 sm:px-5"
+      aria-label="Workspace tools"
+    >
       {TABS.map((tab) => {
         const isActive = workspaceMode === tab.mode;
         const isDisabled = tab.mode !== "chat" && !selectedProjectId;
@@ -31,22 +35,28 @@ export function WorkspaceTabs({ workspaceMode, selectedProjectId, setWorkspaceMo
           <button
             key={tab.mode}
             type="button"
-            className={`whitespace-nowrap rounded-lg px-3 py-2 font-medium transition-all duration-200 flex-1 flex items-center justify-center gap-2 text-center ${
+            aria-current={isActive ? "page" : undefined}
+            title={isDisabled ? "Select a project first" : tab.hint}
+            className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-sm font-medium transition-colors ${
               isActive
-                ? "bg-accent text-white shadow-lg shadow-accent/25 translate-y-[-1px]"
+                ? "text-ink"
                 : isDisabled
-                ? "text-textMuted opacity-40 cursor-not-allowed"
-                : "text-textSecondary hover:bg-line/20 hover:text-ink"
+                ? "cursor-not-allowed text-textMuted opacity-50"
+                : "text-textSecondary hover:text-ink"
             }`}
             onClick={() => setWorkspaceMode(tab.mode)}
             disabled={isDisabled}
           >
-            <Icon size={14} className={isActive ? "text-white" : "text-textSecondary"} />
+            <Icon size={16} className={isActive ? "text-accent" : ""} />
             <span>{tab.label}</span>
+            <span
+              className={`absolute inset-x-2 -bottom-px h-0.5 rounded-full transition-colors ${
+                isActive ? "bg-accent" : "bg-transparent"
+              }`}
+            />
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
-

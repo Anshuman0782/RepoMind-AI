@@ -1,77 +1,105 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens.
+ * Dark is the default theme; `.light-theme` on the root element swaps every token.
+ * Components should only use these semantic colors (via the Tailwind names in
+ * tailwind.config.ts), never raw palette colors, so both themes stay readable.
+ */
 :root {
-  --color-ink: #f3f4f6;
-  --color-panel: #0f111a;
-  --color-line: #1e2235;
-  --color-accent: #8b5cf6;
-  --color-brand-bg: #07080a;
-  --color-brand-card: #0f111a;
-  --color-brand-sidebar: #090a0f;
-  --color-brand-accent: #6d28d9;
-  --color-brand-accent-light: #a78bfa;
-  --color-brand-border: #181b2c;
-  --color-brand-glow: rgba(139, 92, 246, 0.08);
+  /* Surfaces, from back to front */
+  --color-brand-bg: #0b0e14;       /* app background */
+  --color-brand-sidebar: #0f131a;  /* sidebar + recessed areas */
+  --color-panel: #151a23;          /* cards */
+  --color-brand-card: #151a23;
+  --color-surface-2: #1c222d;      /* secondary buttons, chips */
+  --color-surface-3: #252c39;      /* hover on surface-2 */
+  --color-input-bg: #0f131a;
 
-  --color-accent-dim: rgba(139, 92, 246, 0.12);
-  --color-emerald-dim: rgba(16, 185, 129, 0.15);
-  --color-amber-dim: rgba(245, 158, 11, 0.15);
-  --color-rose-dim: rgba(239, 68, 68, 0.15);
+  /* Lines */
+  --color-line: #262d3a;
+  --color-brand-border: #262d3a;
+  --color-line-strong: #343c4c;
 
-  --color-text-primary: #f3f4f6;
-  --color-text-secondary: #a1a1aa;
-  --color-text-muted: #71717a;
+  /* Text */
+  --color-ink: #e7eaf0;
+  --color-text-primary: #e7eaf0;
+  --color-text-secondary: #a6aebd;
+  --color-text-muted: #747d8e;
 
-  --color-glass-panel-bg: rgba(15, 17, 26, 0.7);
-  --color-glass-panel-border: rgba(30, 34, 53, 0.6);
-  --color-glass-hover-bg: rgba(20, 23, 35, 0.9);
-  --color-glass-hover-border: rgba(139, 92, 246, 0.4);
-  --color-glass-hover-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7), 0 0 15px 0 rgba(139, 92, 246, 0.05);
+  /* Accent */
+  --color-accent: #6366f1;
+  --color-accent-light: #7b7ef6;
+  --color-accent-text: #a5a8ff;    /* accent used as text on dark surfaces */
+  --color-brand-accent: #6366f1;
+  --color-brand-accent-light: #818cf8;
+  --color-brand-glow: rgba(99, 102, 241, 0.08);
 
-  --scroll-track: #090a0f;
-  --scroll-thumb: #1e2235;
-  --scroll-thumb-hover: #313754;
+  /* Tints for status chips and callouts */
+  --color-accent-dim: rgba(99, 102, 241, 0.14);
+  --color-emerald-dim: rgba(16, 185, 129, 0.14);
+  --color-amber-dim: rgba(245, 158, 11, 0.14);
+  --color-rose-dim: rgba(244, 63, 94, 0.14);
 
+  /* Legacy glass helpers (kept so older components keep working) */
+  --color-glass-panel-bg: #151a23;
+  --color-glass-panel-border: #262d3a;
+  --color-glass-hover-bg: #1a202b;
+  --color-glass-hover-border: rgba(99, 102, 241, 0.45);
+  --color-glass-hover-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+
+  --scroll-thumb: #2a3140;
+  --scroll-thumb-hover: #3a4356;
+
+  color-scheme: dark;
   color: var(--color-ink);
   background: var(--color-brand-bg);
 }
 
 .light-theme {
-  --color-ink: #1f2937;
+  --color-brand-bg: #f5f6f8;
+  --color-brand-sidebar: #ffffff;
   --color-panel: #ffffff;
-  --color-line: #d1d5db;
-  --color-accent: #6d28d9;
-  --color-brand-bg: #f9fafb;
   --color-brand-card: #ffffff;
-  --color-brand-sidebar: #f3f4f6;
-  --color-brand-accent: #4f46e5;
-  --color-brand-accent-light: #818cf8;
-  --color-brand-border: #e5e7eb;
-  --color-brand-glow: rgba(99, 102, 241, 0.08);
+  --color-surface-2: #eef0f4;
+  --color-surface-3: #e2e6ec;
+  --color-input-bg: #ffffff;
 
-  --color-accent-dim: rgba(109, 40, 217, 0.08);
-  --color-emerald-dim: rgba(16, 185, 129, 0.1);
-  --color-amber-dim: rgba(245, 158, 11, 0.1);
-  --color-rose-dim: rgba(239, 68, 68, 0.1);
+  --color-line: #e2e5ea;
+  --color-brand-border: #e2e5ea;
+  --color-line-strong: #cdd2da;
 
-  --color-text-primary: #1f2937;
+  --color-ink: #111827;
+  --color-text-primary: #111827;
   --color-text-secondary: #4b5563;
-  --color-text-muted: #9ca3af;
+  --color-text-muted: #6b7280;
 
-  --color-glass-panel-bg: rgba(255, 255, 255, 0.75);
-  --color-glass-panel-border: rgba(209, 213, 219, 0.6);
-  --color-glass-hover-bg: rgba(255, 255, 255, 0.95);
-  --color-glass-hover-border: rgba(109, 40, 217, 0.4);
-  --color-glass-hover-shadow: 0 10px 30px -10px rgba(109, 40, 217, 0.08), 0 0 15px 0 rgba(109, 40, 217, 0.03);
+  --color-accent: #4f46e5;
+  --color-accent-light: #6366f1;
+  --color-accent-text: #4338ca;
+  --color-brand-accent: #4f46e5;
+  --color-brand-accent-light: #6366f1;
+  --color-brand-glow: rgba(79, 70, 229, 0.06);
 
-  --scroll-track: #f3f4f6;
-  --scroll-thumb: #d1d5db;
-  --scroll-thumb-hover: #9ca3af;
+  --color-accent-dim: rgba(79, 70, 229, 0.08);
+  --color-emerald-dim: rgba(16, 185, 129, 0.12);
+  --color-amber-dim: rgba(245, 158, 11, 0.14);
+  --color-rose-dim: rgba(244, 63, 94, 0.1);
 
+  --color-glass-panel-bg: #ffffff;
+  --color-glass-panel-border: #e2e5ea;
+  --color-glass-hover-bg: #ffffff;
+  --color-glass-hover-border: rgba(79, 70, 229, 0.4);
+  --color-glass-hover-shadow: 0 8px 24px -12px rgba(17, 24, 39, 0.15);
+
+  --scroll-thumb: #cfd4dc;
+  --scroll-thumb-hover: #aeb5c0;
+
+  color-scheme: light;
   color: var(--color-ink);
   background: var(--color-brand-bg);
 }
@@ -84,70 +112,179 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
   background-color: var(--color-brand-bg);
   color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: 'Outfit', sans-serif;
+  font-family: inherit;
+  letter-spacing: -0.01em;
 }
 
-/* Custom scrollbars */
+/* Scrollbars: thin, and only visible as a thumb */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
-
 ::-webkit-scrollbar-track {
-  background: var(--scroll-track);
+  background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
+  background-clip: content-box;
+}
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
-/* Code layout styling */
-pre, code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+pre, code, kbd {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
 }
 
-button,
-input,
-textarea,
-select {
+button {
   font-family: inherit;
+  color: var(--color-text-primary);
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
-/* Input highlights */
-input:focus, textarea:focus, select:focus {
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.15);
+/*
+ * Form fields: one consistent look everywhere.
+ * The :not() raises specificity above single Tailwind utilities such as
+ * `border-0` or `shadow-inner`, so every field gets a visible border.
+ */
+input:not([type="checkbox"]):not([type="radio"]):not(.field-bare),
+textarea:not(.field-bare),
+select:not(.field-bare) {
+  font-family: inherit;
+  color: var(--color-ink) !important;
+  background-color: var(--color-input-bg) !important;
+  border: 1px solid var(--color-line);
+  box-shadow: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+input:not([type="checkbox"]):not([type="radio"]):not(.field-bare):hover,
+textarea:not(.field-bare):hover,
+select:not(.field-bare):hover {
+  border-color: var(--color-line-strong);
+}
+input:not([type="checkbox"]):not([type="radio"]):not(.field-bare):focus,
+textarea:not(.field-bare):focus,
+select:not(.field-bare):focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-dim);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-muted) !important;
+  opacity: 1;
+}
+input:disabled,
+textarea:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.field-bare {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--color-ink) !important;
+}
+.field-bare:focus {
+  outline: none;
+}
+
+option {
+  background-color: var(--color-panel) !important;
+  color: var(--color-ink) !important;
+}
+
+/* Autofill keeps the theme colors */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--color-ink) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--color-input-bg) inset !important;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 details:not([open]) > div,
 details:not([open]) > pre {
   display: none;
 }
-
-/* Glassmorphism helpers */
-.glass-panel {
-  background: var(--color-glass-panel-bg);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--color-glass-panel-border);
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
 }
 
+/*
+ * Cards: the dark theme relies on borders rather than shadows to separate
+ * surfaces, which keeps every panel readable.
+ */
+.bg-panel,
+.bg-brand-card {
+  border: 1px solid var(--color-line);
+}
+.border-0.bg-panel,
+.bg-panel.border-0 {
+  border-width: 0;
+}
+
+/* Legacy glass helpers, now flat */
+.glass-panel {
+  background: var(--color-glass-panel-bg);
+  border: 1px solid var(--color-glass-panel-border);
+}
 .glass-card-hover {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
 }
 .glass-card-hover:hover {
   background: var(--color-glass-hover-bg);
   border-color: var(--color-glass-hover-border);
   box-shadow: var(--color-glass-hover-shadow);
-  transform: translateY(-2px);
 }
 
+/* Status text colors that stay readable in both themes */
+.light-theme .text-emerald-400 { color: #047857; }
+.light-theme .text-emerald-500 { color: #047857; }
+.light-theme .text-amber-400,
+.light-theme .text-amber-500 { color: #b45309; }
+.light-theme .text-red-400,
+.light-theme .text-rose-400 { color: #be123c; }
+.light-theme .text-purple-400,
+.light-theme .text-indigo-400,
+.light-theme .text-indigo-300 { color: var(--color-accent-text); }
+
+/* Accent as text needs a lighter shade on dark surfaces to stay readable */
+.text-accent,
+.hover\:text-accent:hover,
+.group:hover .group-hover\:text-accent {
+  color: var(--color-accent-text);
+}

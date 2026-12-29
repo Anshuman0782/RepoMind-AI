@@ -56,8 +56,6 @@ function CallbackContent() {
     <div className="min-h-screen bg-brand-bg flex items-center justify-center p-6 relative overflow-hidden" 
          style={{ background: 'var(--color-brand-bg)' }}>
       {/* Background orbs */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 pointer-events-none animate-pulse" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600 rounded-full mix-blend-screen filter blur-3xl opacity-20 pointer-events-none animate-pulse" style={{ animationDelay: '2s' }} />
 
       <div className="w-full max-w-md glass-panel rounded-2xl border border-line p-8 flex flex-col items-center gap-6 relative z-10 text-center"
            style={{ 
@@ -69,10 +67,10 @@ function CallbackContent() {
         <div className="w-14 h-14 rounded-2xl flex items-center justify-center transition-all"
              style={{ 
                background: status === 'error' 
-                 ? 'linear-gradient(135deg, #ef4444, #b91c1c)' 
+                 ? '#dc2626' 
                  : status === 'success'
-                 ? 'linear-gradient(135deg, #10b981, #047857)'
-                 : 'linear-gradient(135deg, var(--color-accent), #a78bfa)',
+                 ? '#0f8a5f'
+                 : 'var(--color-accent)',
                boxShadow: status === 'error'
                  ? '0 8px 24px -6px rgba(239, 68, 68, 0.4)'
                  : status === 'success'
@@ -85,7 +83,7 @@ function CallbackContent() {
         </div>
 
         <div className="space-y-2">
-          <h2 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)', fontFamily: 'Outfit' }}>
+          <h2 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)', fontFamily: 'inherit' }}>
             {status === 'loading' && 'Verifying Session'}
             {status === 'success' && 'Connection Successful'}
             {status === 'error' && 'Verification Failed'}
@@ -98,7 +96,7 @@ function CallbackContent() {
         {status === 'error' && (
           <button
             onClick={() => router.push('/')}
-            className="mt-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98]"
+            className="mt-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all bg-accent hover:bg-accent-light active:scale-[0.98]"
           >
             Return to Dashboard
           </button>
@@ -112,7 +110,7 @@ export default function GitHubCallbackPage() {
   return (
     <Suspense fallback={
       <div className="min-h-screen bg-brand-bg flex items-center justify-center p-6" style={{ background: 'var(--color-brand-bg)' }}>
-        <Loader2 className="w-8 h-8 text-purple-500 animate-spin" />
+        <Loader2 className="w-8 h-8 text-accent animate-spin" />
       </div>
     }>
       <CallbackContent />

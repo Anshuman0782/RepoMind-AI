@@ -34,21 +34,45 @@ class LLMProviderError(Exception):
     pass
 
 
+def _extract_system_prompt(message: str) -> str:
+    import re
+    match = re.search(r"Language requirement:\s*answer\s*in\s*([a-zA-Z\s]+)\.", message, re.IGNORECASE)
+    language = match.group(1).strip() if match else "English"
+    return (
+        f"IMPORTANT: You MUST write your entire response (headings, explanations, summaries, comments, etc.) in {language}.\n"
+        f"Do not write in any other language. Do not translate code symbols, variables, functions, paths, or filenames; keep those in English.\n\n"
+        f"{SYSTEM_PROMPT}\n\n"
+        f"CRITICAL REMINDER: Your response must be written entirely in {language}."
+    )
+
+
 async def generate_answer(message: str, chunks: list[dict]) -> str:
+    system_prompt = _extract_system_prompt(message)
+
+    import re
+    match = re.search(r"Language requirement:\s*answer\s*in\s*([a-zA-Z\s]+)\.", message, re.IGNORECASE)
+    language = match.group(1).strip() if match else "English"
+
     context = "\n\n".join(
         f"File: {chunk['file_path']} lines {chunk['start_line']}-{chunk['end_line']}\n{chunk['content']}"
         for chunk in chunks
     )
-    prompt = f"{SYSTEM_PROMPT}\n\nRepository context:\n{context}\n\nUser question:\n{message}"
+    
+    prompt = (
+        f"Repository context:\n{context}\n\n"
+        f"User question:\n{message}\n\n"
+        f"CRITICAL REMINDER: You MUST write your entire response (headings, explanations, summaries, comments, etc.) in {language}. "
+        f"Do not write in any other language. All explanations, summaries, and text must be in {language}."
+    )
 
     provider = settings.llm_provider.lower()
     if provider == "mock":
         return _mock_answer(message, chunks)
     if provider == "groq":
-        return await _groq(prompt)
+        return await _groq(prompt, system_prompt)
     if provider == "gemini":
-        return await _gemini(prompt)
-    return await _ollama(prompt)
+        return await _gemini(prompt, system_prompt)
+    return await _ollama(prompt, system_prompt)
 
 
 def _mock_answer(message: str, chunks: list[dict]) -> str:
@@ -70,12 +94,17 @@ def _mock_answer(message: str, chunks: list[dict]) -> str:
     )
 
 
-async def _ollama(prompt: str) -> str:
+async def _ollama(prompt: str, system_prompt: str) -> str:
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 f"{settings.ollama_base_url}/api/generate",
-                json={"model": settings.ollama_model, "prompt": prompt, "stream": False},
+                json={
+                    "model": settings.ollama_model,
+                    "prompt": prompt,
+                    "system": system_prompt,
+                    "stream": False,
+                },
             )
             response.raise_for_status()
             return response.json().get("response", "")
@@ -86,7 +115,7 @@ async def _ollama(prompt: str) -> str:
         ) from exc
 
 
-async def _groq(prompt: str) -> str:
+async def _groq(prompt: str, system_prompt: str) -> str:
     if not settings.groq_api_key:
         raise LLMProviderError("GROQ_API_KEY is missing in backend/.env.")
 
@@ -95,23 +124,64 @@ async def _groq(prompt: str) -> str:
         completion = client.chat.completions.create(
             model=settings.groq_model,
             messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": prompt},
             ],
         )
         return completion.choices[0].message.content or ""
     except Exception as exc:
-        raise LLMProviderError("Groq request failed. Check your API key and model name.") from exc
+        raise LLMProviderError(f"Groq request failed ({exc}). Check your API key and model name.") from exc
 
 
-async def _gemini(prompt: str) -> str:
+async def _gemini(prompt: str, system_prompt: str) -> str:
     if not settings.gemini_api_key:
         raise LLMProviderError("GEMINI_API_KEY is missing in backend/.env.")
 
     try:
         genai.configure(api_key=settings.gemini_api_key)
-        model = genai.GenerativeModel(settings.gemini_model)
+        model = genai.GenerativeModel(settings.gemini_model, system_instruction=system_prompt)
         response = model.generate_content(prompt)
         return response.text or ""
     except Exception as exc:
         raise LLMProviderError("Gemini request failed. Check your API key and model name.") from exc
+
+
+async def complete(system_prompt: str, prompt: str, max_tokens: int = 2000) -> str:
+    """Plain completion with the configured provider (used for structured tasks
+    such as security explanations). Raises LLMProviderError when unavailable."""
+    import asyncio
+
+    provider = settings.llm_provider.lower()
+    if provider == "mock":
+        raise LLMProviderError("No LLM configured (LLM_PROVIDER=mock).")
+    if provider == "groq":
+        if not settings.groq_api_key:
+            raise LLMProviderError("GROQ_API_KEY is missing in backend/.env.")
+
+        def _call() -> str:
+            client = Groq(api_key=settings.groq_api_key)
+            completion = client.chat.completions.create(
+                model=settings.groq_model,
+                messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": prompt}],
+                temperature=0.2,
+                max_tokens=max_tokens,
+            )
+            return completion.choices[0].message.content or ""
+
+        try:
+            return await asyncio.to_thread(_call)
+        except Exception as exc:
+            raise LLMProviderError(f"Groq request failed ({exc}).") from exc
+    if provider == "gemini":
+        return await _gemini(prompt, system_prompt)
+    try:
+        async with httpx.AsyncClient(timeout=240) as client:
+            response = await client.post(
+                f"{settings.ollama_base_url}/api/generate",
+                json={"model": settings.ollama_model, "prompt": prompt, "system": system_prompt, "stream": False,
+                      "options": {"temperature": 0.2}},
+            )
+            response.raise_for_status()
+            return response.json().get("response", "")
+    except httpx.HTTPError as exc:
+        raise LLMProviderError("Could not reach Ollama.") from exc

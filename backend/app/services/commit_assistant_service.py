@@ -85,6 +85,15 @@ def _push_commit(repo: Repo, project: dict) -> dict:
     except TypeError as exc:
         raise ValueError("Cannot push from a detached HEAD. Check out a branch first.") from exc
 
+    if project.get("source") == "local":
+        # Uploaded from the user's computer: there is no GitHub repo to push to.
+        return {
+            "branch": branch,
+            "remote": "",
+            "pushed": False,
+            "push_summary": "Saved as a local commit. This project was uploaded from your computer, so there is no GitHub repository to push to.",
+        }
+
     if "origin" not in [remote.name for remote in repo.remotes]:
         raise ValueError("Cannot push commit because this repository has no origin remote.")
 
